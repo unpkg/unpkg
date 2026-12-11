@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { FileCache, indexTarFile, TarIndexUnsupportedError } from "./file-cache.ts";
+import { FileCache, FileCacheValidationError, indexTarFile, TarIndexUnsupportedError } from "./file-cache.ts";
 import { getFile, listFiles } from "./npm-files.ts";
 import { getSubresourceIntegrity } from "./subresource-integrity.ts";
 import { resetDefaultTarballCacheForTests, TarballCache } from "./tarball-cache.ts";
@@ -188,6 +188,30 @@ describe("indexTarFile unsupported variants", () => {
     }
   });
 
+  it("treats a zero-length GNU longname as no longname", async () => {
+    let dir = await mkdtemp(path.join(os.tmpdir(), "unpkg-filecache-emptylongname-"));
+    try {
+      let tarPath = path.join(dir, "emptylongname.tar");
+      await writeFile(
+        tarPath,
+        Buffer.concat([
+          // Zero-length L: decodes to "", which must not win over
+          // the following entry's own name via `??`.
+          tarHeader("package/longname", 0, "L"),
+          tarHeader("package/real.js", 4, "0"),
+          tarData(Buffer.from("real")),
+          Buffer.alloc(1024),
+        ])
+      );
+      let index = await indexTarFile(tarPath);
+      expect(index.length).toBe(1);
+      expect(index[0]!.path).toBe("/real.js");
+      expect((await sliceBytes(tarPath, index[0]!.offset, index[0]!.size)).toString()).toBe("real");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("honors a pax size override for the following entry", async () => {
     let dir = await mkdtemp(path.join(os.tmpdir(), "unpkg-filecache-paxsize-"));
     try {
@@ -256,6 +280,19 @@ describe("FileCache", () => {
     expect(attempts).toBe(2);
     expect(cache.stats().buildFailures).toBe(2);
     expect(cache.stats().rejected).toBe(0);
+    expect(cache.stats().entries).toBe(0);
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  it("rethrows a validation mismatch instead of falling back", async () => {
+    let directory = await mkdtemp(path.join(os.tmpdir(), "unpkg-filecache-mismatch-"));
+    let cache = new FileCache({ directory, maxBytes: 1_000_000, promotionThreshold: 1 });
+    let buildFn = async () => {
+      throw new FileCacheValidationError("file-cache validation mismatch: index=1 entries, parse=2 entries");
+    };
+    await expect(cache.maybeBuild("bad@1.0.0", buildFn)).rejects.toBeInstanceOf(FileCacheValidationError);
+    // Still counted as a build failure, and no entry is retained.
+    expect(cache.stats().buildFailures).toBe(1);
     expect(cache.stats().entries).toBe(0);
     await rm(directory, { recursive: true, force: true });
   });
@@ -421,6 +458,67 @@ describe("file tier integration (npm-files)", () => {
       resetDefaultTarballCacheForTests(null);
       resetDefaultExtractedCacheForTests(undefined);
       resetDefaultFileCacheForTests(undefined);
+      await rm(tarballDir, { recursive: true, force: true });
+      await rm(fileDir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed when the index and the tar-stream parse disagree", async () => {
+    let tarballDir = await mkdtemp(path.join(os.tmpdir(), "unpkg-filetier-mismatch-tarballs-"));
+    let fileDir = await mkdtemp(path.join(os.tmpdir(), "unpkg-filetier-mismatch-files-"));
+    // Synthetic disagreement: a GNU-format header with a ustar
+    // prefix field set. indexTarFile applies the prefix
+    // ("prefix/package/real.js" -> "/package/real.js"); tar-stream
+    // ignores the prefix for GNU magic ("package/real.js" ->
+    // "/real.js"). Two parsers disagree, so serving either view
+    // would be picking a side blind -- the request must fail.
+    let gnuHeader = tarHeader("package/real.js", 4, "0");
+    gnuHeader.write("prefix", 345, 6, "utf8");
+    gnuHeader[262] = 0x20; // GNU magic: "ustar " ...
+    gnuHeader[263] = 0x20; // ... version " \0"
+    gnuHeader[264] = 0x00;
+    gnuHeader.fill(0x20, 148, 156);
+    let gnuSum = [...gnuHeader].reduce((a, b) => a + b, 0);
+    gnuHeader.write(gnuSum.toString(8).padStart(6, "0") + "\0 ", 148, 8, "utf8");
+
+    let fixtureDir = await mkdtemp(path.join(os.tmpdir(), "unpkg-filetier-mismatch-fixture-"));
+    let tarPath = path.join(fixtureDir, "mismatch.tar");
+    await writeFile(tarPath, Buffer.concat([gnuHeader, tarData(Buffer.from("real")), Buffer.alloc(1024)]));
+    let tgzPath = path.join(fixtureDir, "mismatchpkg.tgz");
+    await pipeline(createReadStream(tarPath), createGzip(), createWriteStream(tgzPath));
+
+    resetDefaultTarballCacheForTests(
+      new TarballCache({ directory: tarballDir, maxBytes: 100_000_000, admissionThreshold: 2 })
+    );
+    resetDefaultExtractedCacheForTests(null);
+    let fileCache = new FileCache({ directory: fileDir, maxBytes: 100_000_000, promotionThreshold: 1 });
+    resetDefaultFileCacheForTests(fileCache);
+    let previousGate = process.env.UNPKG_FILE_CACHE_MIN_TARBALL_BYTES;
+    process.env.UNPKG_FILE_CACHE_MIN_TARBALL_BYTES = "0";
+
+    let originalFetch = globalThis.fetch;
+    // @ts-expect-error - test stub mirrors npm-files.test.ts
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      let url = input instanceof Request ? input.url : String(input);
+      if (url === "https://registry.npmjs.org/mismatchpkg/-/mismatchpkg-1.0.0.tgz") {
+        return new Response(Bun.file(tgzPath));
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+    try {
+      await expect(
+        getFile("https://registry.npmjs.org", "mismatchpkg", "1.0.0", "/real.js")
+      ).rejects.toThrow("file-cache validation mismatch");
+      expect(fileCache.stats().buildFailures).toBeGreaterThan(0);
+      expect(fileCache.stats().entries).toBe(0);
+    } finally {
+      globalThis.fetch = originalFetch;
+      resetDefaultTarballCacheForTests(null);
+      resetDefaultExtractedCacheForTests(undefined);
+      resetDefaultFileCacheForTests(undefined);
+      if (previousGate === undefined) delete process.env.UNPKG_FILE_CACHE_MIN_TARBALL_BYTES;
+      else process.env.UNPKG_FILE_CACHE_MIN_TARBALL_BYTES = previousGate;
+      await rm(fixtureDir, { recursive: true, force: true });
       await rm(tarballDir, { recursive: true, force: true });
       await rm(fileDir, { recursive: true, force: true });
     }

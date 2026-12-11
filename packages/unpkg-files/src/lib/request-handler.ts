@@ -12,6 +12,7 @@ import {
 import { timingSafeEqual } from "node:crypto";
 
 import {
+  FileCacheValidationError,
   getFile,
   listFiles,
   OverloadedError,
@@ -249,6 +250,11 @@ async function handleRequest_(request: Request): Promise<Response> {
     if (error instanceof UnsupportedDynamicRequireError) {
       return new Response(error.message, {
         status: 422,
+      });
+    }
+    if (error instanceof FileCacheValidationError) {
+      return new Response(error.message, {
+        status: 502,
       });
     }
 

@@ -21,6 +21,19 @@ export class TarIndexUnsupportedError extends Error {
   }
 }
 
+// The byte-space index and the tar-stream parse of the same tarball
+// disagree. Unlike other build failures, this must fail the request
+// rather than fall back to serving the tar-stream view: two parsers
+// disagreeing means one of them is wrong, and the request cannot
+// tell which. Distinct from TarIndexUnsupportedError, which is a
+// known-variant refusal where the parse path remains trustworthy.
+export class FileCacheValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FileCacheValidationError";
+  }
+}
+
 export interface FileCacheOptions {
   directory: string;
   maxBytes: number;
@@ -125,7 +138,10 @@ export async function indexTarFile(tarPath: string): Promise<FileIndexEntry[]> {
       if (type === "L") {
         let chunks: Buffer[] = [];
         await readData(size, (c) => chunks.push(c));
-        pendingLongName = Buffer.concat(chunks).toString("utf8").replace(/\0.*$/s, "");
+        let decoded = Buffer.concat(chunks).toString("utf8").replace(/\0.*$/s, "");
+        // A zero-length longname decodes to "", which `??` below
+        // would let win over the next entry's real name.
+        pendingLongName = decoded || null;
         continue;
       }
 
@@ -362,13 +378,18 @@ export class FileCache {
       try {
         result = await build(staging);
       } catch (error) {
-        // A build failure (unsupported tar variant, validation
-        // mismatch, I/O error) must never fail the request: count
-        // it, drop the staging file, and let the caller serve from
-        // the compressed tarball as today.
+        // A build failure (unsupported tar variant, I/O error)
+        // must never fail the request: count it, drop the staging
+        // file, and let the caller serve from the compressed
+        // tarball as today. A validation mismatch is the
+        // exception: the index and the tar-stream parse disagree,
+        // so falling back would serve a view that may be the
+        // wrong one. Count and clean up as for other failures,
+        // then rethrow so the request fails closed.
         this.buildFailures++;
         console.error(`[file-cache] build failed for ${key}:`, error);
         await rm(staging, { force: true });
+        if (error instanceof FileCacheValidationError) throw error;
         return null;
       }
       if (!result) {

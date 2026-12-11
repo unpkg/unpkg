@@ -1,0 +1,14 @@
+diff --git a/extract.js b/extract.js
+index 0ed9f82bf287aa040dd560eabbe052316223011d..6879f81f6dc57ac896d634f7b13d1dc7ac223816 100644
+--- a/extract.js
++++ b/extract.js
+@@ -154,6 +154,9 @@ class Extract extends Writable {
+       case 'gnu-long-link-path':
+       case 'pax-global-header':
+       case 'pax-header':
++        // An empty extended header has no records to decode; skip
++        // straight to the next entry.
++        if (this._header.size === 0) return true
+         this._longHeader = true
+         this._missing = this._header.size
+         return true
