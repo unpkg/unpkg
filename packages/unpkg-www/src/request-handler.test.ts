@@ -885,6 +885,10 @@ describe("handleRequest", () => {
       let location = response.headers.get("Location");
       expect(location).not.toBeNull();
       expect(location).toMatch(/^\/react@18\.\d+\.\d+\/\?meta$/);
+      // Browsers require CORS headers on every hop of a cross-origin
+      // fetch, including this redirect (issue #531).
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+      expect(response.headers.get("Cross-Origin-Resource-Policy")).toBe("cross-origin");
     });
 
     it("lists the files in a package", async () => {

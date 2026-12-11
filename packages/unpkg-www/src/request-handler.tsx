@@ -315,7 +315,9 @@ export async function handleRequest(request: Request, env: Env, context: Executi
     if (version !== parsed.version) {
       return redirect(`/${packageName}@${version}${prefix}${url.search}`, {
         headers: {
+          "Access-Control-Allow-Origin": "*",
           "Cache-Control": "public, max-age=60, s-maxage=300",
+          "Cross-Origin-Resource-Policy": "cross-origin",
         },
       });
     }
