@@ -13,11 +13,12 @@ import { getContentType } from "./content-type.ts";
 import { getDefaultTarballCache } from "./tarball-cache.ts";
 import { getDefaultTarballLimiter, OverloadedError } from "./concurrency.ts";
 import { getDefaultExtractedCache, type ExtractedHandle } from "./extracted-cache.ts";
-import { getDefaultFileCache, indexTarFile, type FileHandle } from "./file-cache.ts";
+import { FileCacheValidationError, getDefaultFileCache, indexTarFile, type FileHandle } from "./file-cache.ts";
 import { SubresourceIntegrityHasher } from "./subresource-integrity.ts";
 
 const TARBALL_FETCH_TIMEOUT_MS = 30_000;
 export { OverloadedError };
+export { FileCacheValidationError };
 
 export async function getFile(
   registry: string,
@@ -377,11 +378,16 @@ async function acquireFileHandle(
       }
       await pipeline(createReadStream(acquired.path), gunzipMaybe(), createWriteStream(stagingTarPath));
       let listing = await indexTarFile(stagingTarPath);
-      // Cross-validate the new index against the proven tar-stream
-      // parse of the same tarball: every regular file must agree on
-      // path, size, and integrity. Any mismatch throws, the build is
-      // counted as a failure, and requests fall back to the parse
-      // path — the file tier can lose performance, never correctness.
+      // Cross-validate the new index against the tar-stream parse
+      // of the same tarball: every regular file must agree on
+      // path, size, and integrity. Any mismatch throws
+      // FileCacheValidationError and the request fails closed
+      // instead of falling back to the parse path: two parsers
+      // disagreeing means one of them is wrong, and falling back
+      // picks one parser's view over the other on a parser
+      // disagreement, with no way to tell which is correct.
+      // UNPKG_FILE_CACHE_VALIDATE=off remains the escape hatch if
+      // the validation itself is ever the problem.
       if (process.env.UNPKG_FILE_CACHE_VALIDATE !== "off") {
         let parsed: { path: string; size: number; integrity: string }[] = [];
         await parseTarballFile(acquired.path, {
@@ -408,7 +414,7 @@ async function acquireFileHandle(
           }
         }
         if (mismatch) {
-          throw new Error(
+          throw new FileCacheValidationError(
             `file-cache validation mismatch: index=${listing.length} entries, parse=${parsed.length} entries`
           );
         }
@@ -482,7 +488,21 @@ async function fetchAndParsePackageExact(
   // scan without extracting a tree. "all" mode still needs a tree
   // or a parse, so it skips this tier.
   if ((options.extractedMode ?? "all") !== "all") {
-    let fileHandle = await acquireFileHandle(registry, packageName, version);
+    let fileHandle: FileHandle | null;
+    try {
+      fileHandle = await acquireFileHandle(registry, packageName, version);
+    } catch (error) {
+      if (error instanceof FileCacheValidationError) {
+        // Fail closed: do not fall through to the extracted tier
+        // or the parse path, both of which would serve the
+        // tar-stream view the index just disagreed with.
+        console.error(
+          `[file-cache] validation mismatch, refusing to serve ${packageName}@${version}:`,
+          error
+        );
+      }
+      throw error;
+    }
     if (fileHandle) {
       try {
         await serveFromFileTier(fileHandle, options);

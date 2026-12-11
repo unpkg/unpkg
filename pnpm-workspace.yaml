@@ -1,11 +1,18 @@
 packages:
   - packages/*
   - scripts
+
 catalog:
   wrangler: ^4.125.0
+
 onlyBuiltDependencies:
   - esbuild
   - sharp
   - workerd
+
+patchedDependencies:
+  tar-stream@3.1.7: patches/tar-stream@3.1.7.patch
+  tar-stream@3.2.0: patches/tar-stream@3.2.0.patch
+
 syncInjectedDepsAfterScripts:
   - build

@@ -1,4 +1,5 @@
 import { expect, describe, it, beforeAll, afterAll } from "bun:test";
+import { gzipSync } from "node:zlib";
 
 import type { PackageFile } from "unpkg-worker";
 
@@ -6,6 +7,64 @@ import { packageTarballs } from "../../test/fixtures.ts";
 import { getFile, listFiles } from "./npm-files.ts";
 
 const publicNpmRegistry = "https://registry.npmjs.org";
+
+// Builds a tarball with an extended-header variant that tar parsers
+// have handled inconsistently, embedding extra header blocks inside
+// the visible dist/index.js. The listing must match what standard
+// tools (GNU tar / node-tar / Python tarfile) see: only package.json
+// and the 3,072-byte visible dist/index.js. Harmless console.log
+// markers.
+function buildExtendedHeaderTarball(): Buffer {
+  let hdr = (name: string, size: number, type = "0"): Buffer => {
+    let b = Buffer.alloc(512);
+    b.write(name, 0);
+    b.write("0000644\0", 100);
+    b.write("0000000\0", 108);
+    b.write("0000000\0", 116);
+    b.write(size.toString(8).padStart(11, "0") + "\0", 124);
+    b.write("00000000000\0", 136);
+    b.write("        ", 148);
+    b[156] = type.charCodeAt(0);
+    b.write("ustar\0", 257, "binary");
+    b.write("00", 263);
+    let sum = 0;
+    for (let x of b) sum += x;
+    b.write(sum.toString(8).padStart(6, "0") + "\0 ", 148);
+    return b;
+  };
+  let pad = (d: Buffer) => Buffer.concat([d, Buffer.alloc((512 - (d.length % 512)) % 512)]);
+  let entry = (name: string, data: Buffer) => Buffer.concat([hdr(name, data.length), pad(data)]);
+
+  let off = 130;
+  let visible = "console.log('VISIBLE: what npm, node-tar and GNU tar see');";
+  let hidden = Buffer.from("console.log('HIDDEN: embedded marker; this must not serve!');\n");
+  let prefix = Buffer.from(visible + " ".repeat(off - 2 - visible.length) + "/*");
+  let closer = Buffer.concat([Buffer.from("\n*/\n"), Buffer.alloc(508, 0x20)]);
+  let inner = Buffer.concat([
+    prefix,
+    entry("package/dist/index.js", hidden),
+    hdr("pax", 0, "x"),
+    hdr("package/LICENSE", 512 - off),
+    Buffer.alloc(512 - off, 0x20),
+    closer,
+  ]);
+  let pjText = JSON.stringify(
+    { name: "unpkg-poc", version: "1.0.0", description: "tar parser test fixture", main: "dist/index.js" },
+    null,
+    2
+  );
+  let pj = Buffer.from(pjText + "\n" + " ".repeat(512 + off - Buffer.byteLength(pjText) - 1));
+  let tar = Buffer.concat([
+    hdr("pax", 0, "x"),
+    entry("package/package.json", pj),
+    hdr("package/dist/index.js", inner.length),
+    inner,
+    Buffer.alloc(1024),
+  ]);
+  return gzipSync(tar);
+}
+
+const extendedHeaderTgz = buildExtendedHeaderTarball();
 
 describe("npm files", () => {
   let globalFetch: typeof fetch | undefined;
@@ -31,6 +90,8 @@ describe("npm files", () => {
           return fileResponse(packageTarballs.preact["10.26.4"]);
         case "https://registry.npmjs.org/react/-/react-18.2.0.tgz":
           return fileResponse(packageTarballs.react["18.2.0"]);
+        case "https://registry.npmjs.org/unpkg-poc/-/unpkg-poc-1.0.0.tgz":
+          return new Response(new Uint8Array(extendedHeaderTgz));
         default:
           throw new Error(`Unexpected URL: ${url}`);
       }
@@ -101,6 +162,23 @@ describe("npm files", () => {
     it("lists files in react-18.2.0.tgz", async () => {
       let files = await listFiles(publicNpmRegistry, "react", "18.2.0");
       expect(files.length).toBe(20);
+    });
+  });
+
+  describe("extended-header parser consistency regression", () => {
+    it("serves the visible dist/index.js, not the hidden embedded one", async () => {
+      let file = (await getFile(publicNpmRegistry, "unpkg-poc", "1.0.0", "/dist/index.js")) as PackageFile;
+      expect(file).not.toBeNull();
+      expect(file.path).toBe("/dist/index.js");
+      expect(file.size).toBe(3072);
+      expect(new TextDecoder().decode(file.body)).toContain("VISIBLE");
+      expect(new TextDecoder().decode(file.body)).not.toStartWith("console.log('HIDDEN");
+    });
+
+    it("does not list or serve the phantom LICENSE file", async () => {
+      let files = await listFiles(publicNpmRegistry, "unpkg-poc", "1.0.0");
+      expect(files.map((f) => f.path)).toEqual(["/package.json", "/dist/index.js"]);
+      expect(await getFile(publicNpmRegistry, "unpkg-poc", "1.0.0", "/LICENSE")).toBeNull();
     });
   });
 });
