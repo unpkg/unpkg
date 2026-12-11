@@ -22,6 +22,7 @@ COPY packages/unpkg-esm/package.json ./packages/unpkg-esm/
 COPY packages/unpkg-app/package.json ./packages/unpkg-app/
 COPY packages/unpkg-www/package.json ./packages/unpkg-www/
 COPY scripts/package.json ./scripts/
+COPY patches ./patches/
 
 # Install dependencies
 RUN pnpm install --frozen-lockfile
