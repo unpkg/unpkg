@@ -17,6 +17,26 @@ import { FileCacheValidationError, getDefaultFileCache, indexTarFile, type FileH
 import { SubresourceIntegrityHasher } from "./subresource-integrity.ts";
 
 const TARBALL_FETCH_TIMEOUT_MS = 30_000;
+
+// Tarball entry names are attacker-controlled (anyone can publish a
+// package). An entry is only ever a plain relative path inside the
+// package: reject names with parent-directory segments or NUL bytes
+// before they reach a filesystem path or a listing.
+function isSafeEntryPath(name: string): boolean {
+  if (name.includes("\0")) return false;
+  return !name.split("/").includes("..");
+}
+
+// Resolve a package-relative path inside a base directory, or return
+// null if it would escape. Defense in depth at every filesystem
+// write/read site, independent of entry-name validation upstream.
+function resolveInsideDirectory(directory: string, relativePath: string): string | null {
+  let base = path.resolve(directory);
+  let resolved = path.resolve(base, ...relativePath.replace(/^\/+/, "").split("/"));
+  if (resolved !== base && !resolved.startsWith(base + path.sep)) return null;
+  return resolved;
+}
+
 export { OverloadedError };
 export { FileCacheValidationError };
 
@@ -66,7 +86,11 @@ export async function getFile(
         await handle.release();
         return null;
       }
-      let filePath = path.join(handle.directory, ...entry.path.replace(/^\/+/, "").split("/"));
+      let filePath = resolveInsideDirectory(handle.directory, entry.path);
+      if (filePath == null) {
+        await handle.release();
+        return null;
+      }
       let streamed: PackageFile = {
         path: entry.path,
         body: new Uint8Array(0),
@@ -143,7 +167,8 @@ export async function withPackageFileDirectory<T>(
         let relativePath = filename.replace(/^\/+/, "");
         if (relativePath === "") return;
 
-        let filePath = path.join(directory, ...relativePath.split("/"));
+        let filePath = resolveInsideDirectory(directory, relativePath);
+        if (filePath == null) return;
         await mkdir(path.dirname(filePath), { recursive: true });
         await writeFile(filePath, content!);
       },
@@ -261,7 +286,9 @@ async function serveFromExtracted(handle: ExtractedHandle, options: EntryHandler
       (candidate) => !options.filter || options.filter(candidate.path, header)
     );
     if (!entry) return;
-    let content = await readFile(path.join(handle.directory, ...entry.path.replace(/^\/+/, "").split("/")));
+    let entryPath = resolveInsideDirectory(handle.directory, entry.path);
+    if (entryPath == null) return;
+    let content = await readFile(entryPath);
     await options.handler(entry.path, content, entry.integrity, entry.size, header);
     return;
   }
@@ -276,7 +303,9 @@ async function serveFromExtracted(handle: ExtractedHandle, options: EntryHandler
 
   for (let entry of handle.listing) {
     if (options.filter && !options.filter(entry.path, header)) continue;
-    let content = await readFile(path.join(handle.directory, ...entry.path.replace(/^\/+/, "").split("/")));
+    let entryPath = resolveInsideDirectory(handle.directory, entry.path);
+    if (entryPath == null) continue;
+    let content = await readFile(entryPath);
     await options.handler(entry.path, content, entry.integrity, entry.size, header);
   }
 }
@@ -294,7 +323,8 @@ async function extractTarballToDirectory(
     async handler(filename, content, integrity, size) {
       let relativePath = filename.replace(/^\/+/, "");
       if (relativePath === "") return;
-      let filePath = path.join(stagingDirectory, ...relativePath.split("/"));
+      let filePath = resolveInsideDirectory(stagingDirectory, relativePath);
+      if (filePath == null) return;
       await mkdir(path.dirname(filePath), { recursive: true });
       await writeFile(filePath, content!);
       listing.push({ path: filename, size, integrity });
@@ -625,7 +655,12 @@ async function parseTarballSource(tarball: Readable, options: EntryHandlerOption
       // similar. Strip it off to get the actual file path.
       let name = header.name.replace(/^[^\/]+\//, "/");
 
-      if (header.type === "directory" || (options.filter && !options.filter(name, header))) {
+      if (
+        header.type === "directory" ||
+        !isSafeEntryPath(header.name) ||
+        !isSafeEntryPath(name) ||
+        (options.filter && !options.filter(name, header))
+      ) {
         stream.resume();
         return next();
       }
