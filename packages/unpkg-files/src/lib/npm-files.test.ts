@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 import type { PackageFile } from "unpkg-worker";
 
 import { packageTarballs } from "../../test/fixtures.ts";
-import { getFile, listFiles } from "./npm-files.ts";
+import { getFile, listFiles, withPackageFileDirectory } from "./npm-files.ts";
 
 const publicNpmRegistry = "https://registry.npmjs.org";
 
@@ -66,6 +66,45 @@ function buildExtendedHeaderTarball(): Buffer {
 
 const extendedHeaderTgz = buildExtendedHeaderTarball();
 
+// Tarball whose entries try to escape the package directory. Only
+// package.json and dist/index.js are legitimate; the rest must never
+// be listed, served, or written outside the extraction directory.
+function buildTraversalTarball(): Buffer {
+  let hdr = (name: string, size: number): Buffer => {
+    let b = Buffer.alloc(512);
+    b.write(name, 0);
+    b.write("0000644\0", 100);
+    b.write("0000000\0", 108);
+    b.write("0000000\0", 116);
+    b.write(size.toString(8).padStart(11, "0") + "\0", 124);
+    b.write("00000000000\0", 136);
+    b.write("        ", 148);
+    b[156] = "0".charCodeAt(0);
+    b.write("ustar\0", 257, "binary");
+    b.write("00", 263);
+    let sum = 0;
+    for (let x of b) sum += x;
+    b.write(sum.toString(8).padStart(6, "0") + "\0 ", 148);
+    return b;
+  };
+  let pad = (d: Buffer) => Buffer.concat([d, Buffer.alloc((512 - (d.length % 512)) % 512)]);
+  let entry = (name: string, text: string) => {
+    let data = Buffer.from(text);
+    return Buffer.concat([hdr(name, data.length), pad(data)]);
+  };
+  let tar = Buffer.concat([
+    entry("package/package.json", JSON.stringify({ name: "unpkg-traversal", version: "1.0.0" })),
+    entry("package/dist/index.js", "console.log('legit');"),
+    entry("package/../../escape.txt", "escaped"),
+    entry("package/dist/../../../escape2.txt", "escaped"),
+    entry("../escape3.txt", "escaped"),
+    Buffer.alloc(1024),
+  ]);
+  return gzipSync(tar);
+}
+
+const traversalTgz = buildTraversalTarball();
+
 describe("npm files", () => {
   let globalFetch: typeof fetch | undefined;
 
@@ -92,6 +131,8 @@ describe("npm files", () => {
           return fileResponse(packageTarballs.react["18.2.0"]);
         case "https://registry.npmjs.org/unpkg-poc/-/unpkg-poc-1.0.0.tgz":
           return new Response(new Uint8Array(extendedHeaderTgz));
+        case "https://registry.npmjs.org/unpkg-traversal/-/unpkg-traversal-1.0.0.tgz":
+          return new Response(new Uint8Array(traversalTgz));
         default:
           throw new Error(`Unexpected URL: ${url}`);
       }
@@ -179,6 +220,32 @@ describe("npm files", () => {
       let files = await listFiles(publicNpmRegistry, "unpkg-poc", "1.0.0");
       expect(files.map((f) => f.path)).toEqual(["/package.json", "/dist/index.js"]);
       expect(await getFile(publicNpmRegistry, "unpkg-poc", "1.0.0", "/LICENSE")).toBeNull();
+    });
+  });
+
+  describe("entry path validation", () => {
+    it("does not list entries that escape the package directory", async () => {
+      let files = await listFiles(publicNpmRegistry, "unpkg-traversal", "1.0.0");
+      expect(files.map((f) => f.path).sort()).toEqual(["/dist/index.js", "/package.json"]);
+    });
+
+    it("still serves legitimate files from the same tarball", async () => {
+      let file = await getFile(publicNpmRegistry, "unpkg-traversal", "1.0.0", "/dist/index.js");
+      expect(file).not.toBeNull();
+      expect(new TextDecoder().decode(file!.body)).toContain("legit");
+    });
+
+    it("does not write outside the extraction directory", async () => {
+      let { readdir } = await import("node:fs/promises");
+      let path = await import("node:path");
+      let os = await import("node:os");
+      let before = new Set(await readdir(os.tmpdir()));
+      await withPackageFileDirectory(publicNpmRegistry, "unpkg-traversal", "1.0.0", async (dir) => {
+        let inside = await readdir(dir, { recursive: true });
+        expect(inside.sort()).toEqual(["dist", path.join("dist", "index.js"), "package.json"]);
+      });
+      let after = await readdir(os.tmpdir());
+      expect(after.filter((name) => name.startsWith("escape") && !before.has(name))).toEqual([]);
     });
   });
 });
