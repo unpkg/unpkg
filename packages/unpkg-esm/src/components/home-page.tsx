@@ -80,11 +80,11 @@ export function createHomePage(env: Env): string {
             <section>
               <h2>Documentation</h2>
               <p>
-                The full reference — every parameter, stylesheet handling, and error format — lives in the{" "}
+                See the{" "}
                 <a class="inline-link" href={`${wwwOrigin}/guides/browser-modules`}>
                   browser modules guide
                 </a>{" "}
-                on the main UNPKG site. This page is only a pointer; the guide is the canonical documentation.
+                for all query parameters, stylesheet handling, and error formats.
               </p>
             </section>
           </div>
@@ -101,7 +101,7 @@ function Document({ children, origin, wwwOrigin }: { children: ComponentChildren
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="description" content="Browser-ready ES modules from npm packages, served by UNPKG. Full documentation lives in the UNPKG browser modules guide." />
+        <meta name="description" content="Browser-ready ES modules from npm packages, served by UNPKG." />
         <link rel="canonical" href={`${wwwOrigin}/guides/browser-modules`} />
         <meta name="color-scheme" content="light dark" />
         <script

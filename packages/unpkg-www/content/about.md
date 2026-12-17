@@ -1,6 +1,6 @@
 # About & Trust
 
-About the UNPKG open source project: who maintains it, how to report abuse or security issues, and the plain-language terms of the free service.
+About the UNPKG open source project, how to report abuse or security issues, and terms of use.
 
 Source page: https://unpkg.com/about
 
@@ -20,6 +20,6 @@ To report abuse (malicious packages being distributed, phishing pages, or simila
 
 To report a security issue in UNPKG itself, email support@unpkg.com. For a compromised npm package, also report it to npm; UNPKG Shield (https://unpkg.com/guides/supply-chain-security.md) describes how compromised versions are pinned or blocked at the edge for armed domains.
 
-## Terms, in plain language
+## Terms
 
 UNPKG is a free service provided as-is for loading files from npm. Package contents belong to their respective authors and are served as published to npm (subject to Shield enforcement for armed domains). There is no uptime guarantee or SLA on the free service.

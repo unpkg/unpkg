@@ -59,14 +59,14 @@ Every page below is also served as Markdown: append .md to the URL, or send an A
 - [Browser modules](${origin}/guides/browser-modules.md): esm.unpkg.com: every parameter, stylesheet handling, errors
 - [Metadata API](${origin}/guides/metadata-api.md): the ?meta JSON format for discovering package contents
 - [Cache performance](${origin}/guides/cache-performance.md): permanent URLs and the pinning trade-off
-- [Network](${origin}/network.md): how files are served: Cloudflare edge, digest-verified origin fetches, self-healing caches
-- [Status](${origin}/status.md): the surfaces behind UNPKG and how changes ship safely
+- [Network](${origin}/network.md): how files are served: Cloudflare edge, digest-verified origin fetches, and cache eviction
+- [Status](${origin}/status.md): live reachability checks against UNPKG's endpoints
 - [About](${origin}/about.md): the open source project, contacts, abuse and security reporting
 - [Supply Chain Security](${origin}/guides/supply-chain-security.md): UNPKG Shield (currently in Beta), edge defense for production traffic, adoption visibility for package owners
 
 ## Related
 
-- [UNPKG Shield](https://shield.unpkg.com/): supply chain defense for the packages and domains you depend on, currently in Beta
+- [UNPKG Shield](https://shield.unpkg.com/): optional edge supply-chain protection for UNPKG traffic (beta)
 - [Shield agent brief](https://shield.unpkg.com/llms.txt): machine-readable Shield product brief
 
 ## Full detail
@@ -78,22 +78,22 @@ Every page below is also served as Markdown: append .md to the URL, or send an A
 export function llmsFullTxt(origin: string): string {
   return `# UNPKG — full brief
 
-> UNPKG is a fast, global content delivery network for everything on npm. Use it to quickly and easily load any file from any package using a URL like \`${origin}/:package@:version/:file\`, where \`:package\` is the npm package name, \`:version\` is a version range or dist-tag (defaults to \`latest\`), and \`:file\` is the path to the file in the package.
+> UNPKG is a fast, global content delivery network for everything on npm. Load any file from any package using a URL like \`${origin}/:package@:version/:file\`, where \`:package\` is the npm package name, \`:version\` is a version range or dist-tag (defaults to \`latest\`), and \`:file\` is the path to the file in the package.
 
 ## Loading files
 
-Append \`?meta\` to any file URL for JSON metadata about the package, version, and file. Directory URLs (trailing \`/\`) list the files in that directory. Version-less and range URLs redirect to the permanent version-resolved URL; for the best cache hit rate, pin the full version number and file path.
+Append \`?meta\` to any file URL for JSON metadata about the package, version, and file. Directory URLs (trailing \`/\`) list the files in that directory. Version-less and range URLs redirect to the permanent version-resolved URL; pin the full version number and file path in production for direct cache hits.
 
 ## Beyond file serving
 
 - Nobuild apps: load dependencies in browser-only apps with no build step.
 - Inline scripts and browser modules: \`<script type="module">\` imports resolved through the CDN, plus an inline script runner at \`${origin}/run\`.
 - Metadata API: JSON metadata for any package file via \`?meta\`.
-- Cache performance: served from Cloudflare's global edge network; permanent URLs cache on version-pinned paths.
+- Cache performance: served from Cloudflare's global edge network; exact-version URLs cache for a year.
 
 ## Supply chain security
 
-[UNPKG Shield](https://shield.unpkg.com/) (currently in Beta) defends the supply chain on top of UNPKG. It watches every npm release the moment it publishes and judges each change with its own diff-aware classifier, informed by OSV, the GitHub Advisory Database, and the OpenSSF malicious-packages feed. Arming a domain pins or swaps compromised packages at the edge before they reach a browser; unarmed domains stay in monitoring. Package owners can see which domains serve their packages and which versions are live. Join the Beta waitlist at https://shield.unpkg.com/register.
+[UNPKG Shield](https://shield.unpkg.com/) (in beta) is an optional edge layer for UNPKG traffic. It monitors npm releases as they publish using OSV, the GitHub Advisory Database, and the OpenSSF malicious-packages feed. Registered domains start in monitoring mode; when enforcement is enabled, compromised versions are pinned to the last known-good version or blocked at the edge before browsers run them. Join the beta at https://shield.unpkg.com/register.
 
 ## Pages
 

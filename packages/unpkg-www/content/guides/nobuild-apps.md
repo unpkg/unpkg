@@ -6,7 +6,7 @@ Source page: https://unpkg.com/guides/nobuild-apps
 
 ## Import maps do the bundler's job
 
-An import map tells the browser where bare imports like `preact` should load from. Point them at UNPKG and a plain HTML file becomes a working app:
+An import map tells the browser where bare imports like `preact` should load from. Point them at UNPKG to load npm packages directly from an HTML file:
 
 ```html
 <script type="importmap">
@@ -26,6 +26,6 @@ An import map tells the browser where bare imports like `preact` should load fro
 
 ## Version specifiers in the map
 
-Pinning exact versions in the map keeps the browser cache and the edge cache hot, with the same trade-off as any pinned URL: patches only arrive when you update the map. Looser specifiers, especially patch-level ones (e.g. `preact@10.25`), flow bug fixes to you automatically, at the cost of a redirect on the way in. The security side of letting versions move is what [supply-chain defense at the edge](https://unpkg.com/guides/supply-chain-security.md) is for.
+Pin exact versions in the import map for immutable caching. Use semver ranges if you want automatic updates, at the cost of a redirect and taking new releases as they publish. See [cache performance](https://unpkg.com/guides/cache-performance.md) for more on version pinning.
 
-For packages that aren't published as browser modules, [esm.unpkg.com converts them first](https://unpkg.com/guides/browser-modules.md).
+For packages not published as browser modules, use [esm.unpkg.com](https://unpkg.com/guides/browser-modules.md).

@@ -142,7 +142,7 @@ export async function handleRequest(request: Request, env: Env, context: Executi
         path: "/network",
         title: "Network & Architecture — UNPKG",
         description:
-          "How UNPKG serves npm files: Cloudflare's global edge, digest-verified origin fetches from 11 regions worldwide, self-healing caches, and Shield supply-chain defense.",
+          "How UNPKG serves npm files: Cloudflare's global edge, digest-verified fetches from 11 origin regions, cache eviction, and UNPKG Shield.",
       },
     },
     "/status": {
@@ -150,8 +150,7 @@ export async function handleRequest(request: Request, env: Env, context: Executi
       page: {
         path: "/status",
         title: "Status & Reliability — UNPKG",
-        description:
-          "The surfaces behind UNPKG, how changes ship safely to production, and how to check the service's health yourself.",
+        description: "Live reachability checks run from your browser against UNPKG's endpoints.",
       },
     },
     "/guides": {
@@ -169,7 +168,7 @@ export async function handleRequest(request: Request, env: Env, context: Executi
         path: "/about",
         title: "About & Trust — UNPKG",
         description:
-          "About the UNPKG open source project: who maintains it, how to report abuse or security issues, and the plain-language terms of the free service.",
+          "About the UNPKG open source project, how to report abuse or security issues, and terms of use.",
       },
     },
   };

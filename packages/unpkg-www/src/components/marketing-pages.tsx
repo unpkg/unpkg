@@ -13,7 +13,7 @@ export function NetworkPage({ origin }: { origin: string }): VNode {
     <MarketingPage
       current="/network"
       heading="How UNPKG serves files"
-      intro="UNPKG is deliberately simple at the edge and careful behind it. Requests are answered by Cloudflare's global network; behind that edge sits a small, verified path back to the npm tarball your file came from."
+      intro="Requests are served from Cloudflare's global network, backed by a multi-region origin that fetches and verifies files directly from npm tarballs."
     >
       <PageSection id="request-flow" title="The path of a request">
         <figure class="mt-6 border border-hairline-strong dark:border-dark-border-strong bg-white dark:bg-dark-panel p-4 overflow-x-auto">
@@ -22,7 +22,7 @@ export function NetworkPage({ origin }: { origin: string }): VNode {
               { name: "Browser cache", detail: "Exact-version files, up to a year. Shield-pinned responses are never stored here." },
               { name: "Cloudflare edge cache", detail: "The hot path. Permanent URLs served near the user; hits never reach the origin." },
               { name: "Worker cache layers", detail: "File and listing caches keyed by package@version, and by cache generation after an eviction." },
-              { name: "File origin", detail: "Verified fetches with retries and resume; corrupt entries are evicted and healed." },
+              { name: "File origin", detail: "Verified fetches with retries and resume. Corrupt entries are evicted and refetched." },
               { name: "npm tarball", detail: "The source of truth: byte-for-byte what the maintainer published." },
             ].map((layer, i, layers) => (
               <li key={layer.name}>
@@ -45,21 +45,21 @@ export function NetworkPage({ origin }: { origin: string }): VNode {
         </figure>
       </PageSection>
 
-      <PageSection id="edge-caching" title="Edge caching meets supply chain security">
+      <PageSection id="edge-caching" title="Edge caching and verification">
         <p class="mt-4">
           Exact-version URLs (like <code class={code}>/react@18.3.1/umd/react.production.min.js</code>) are
-          immutable in practice, so they are cached at the edge for a year. Range and tag URLs redirect to the exact
-          version first, which keeps the hot path pinned to those long-lived entries. Because cached bytes are
-          digest-verified, a truncated or damaged entry cannot quietly persist: it fails verification, is evicted,
-          and is refetched complete. When a version must be withdrawn, operators can evict that exact{" "}
-          <code class={code}>package@version</code> from every cache layer without touching any other version.
+          immutable, so they are cached at the edge for a year. Range and tag URLs redirect to the exact version
+          first so traffic lands on those long-lived cache entries. Cached files are digest-verified; a truncated or
+          corrupted entry fails verification, is evicted, and is refetched. If a version needs to be withdrawn,
+          operators can evict that <code class={code}>package@version</code> from every cache layer without touching
+          other versions.
         </p>
         <p class="mt-4">
-          A year-long cache would be a liability if it kept serving a compromised release, so for domains armed with{" "}
+          For domains using{" "}
           <a class={link} href="#shield">
             UNPKG Shield
-          </a>{" "}
-          the check runs before any cache lookup: a bad version is rewritten to the last known-good one (or blocked)
+          </a>
+          , rules run before any cache lookup. A compromised version is rewritten to a known-good version or blocked
           before a cached copy can be served.
         </p>
       </PageSection>
@@ -95,11 +95,10 @@ export function NetworkPage({ origin }: { origin: string }): VNode {
         </div>
       </PageSection>
 
-      <PageSection id="origin" title="A multi-region origin">
+      <PageSection id="origin" title="Multi-region origin">
         <p class="mt-4">
-          Our file origin runs in 11 regions, so a cold fetch stays on the same side of the planet as the edge
-          location asking for it. Origin fetches retry automatically, and large files stream with resume instead of
-          starting over.
+          The file origin runs in 11 regions so cold fetches stay close to the edge location requesting them. Origin
+          fetches retry automatically, and large files resume on interruption instead of starting over.
         </p>
         <div class="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4 text-base">
           {[
@@ -121,16 +120,14 @@ export function NetworkPage({ origin }: { origin: string }): VNode {
         </div>
       </PageSection>
 
-      <PageSection id="shield" title="Supply-chain defense at the same edge">
+      <PageSection id="shield" title="UNPKG Shield">
         <p class="mt-4">
           <a class={link} href="https://shield.unpkg.com/">
             UNPKG Shield
           </a>{" "}
-          is an optional layer on top of UNPKG, not part of the base service: files are served exactly the same
-          whether or not a domain uses it. For domains that have armed it, the check runs in the Worker on the
-          request path above, before any cache is consulted; a matched version is rewritten to a known-good one (or
-          blocked) and then cached under the clean version's key. Domains that register start in monitoring;
-          enforcement is a deliberate opt-in. How Shield classifies releases and how to join are covered at{" "}
+          is optional. Files are served the same whether or not a domain uses it. When enabled, Shield runs in the
+          Worker before cache lookup and rewrites matched versions to a known-good release (or blocks them).
+          Registered domains start in monitoring mode; enforcement is opt-in. Details and registration are at{" "}
           <a class={link} href="https://shield.unpkg.com/">
             shield.unpkg.com
           </a>
@@ -138,13 +135,12 @@ export function NetworkPage({ origin }: { origin: string }): VNode {
         </p>
       </PageSection>
 
-      <PageSection id="tradeoffs" title="The trade we chose, stated plainly">
+      <PageSection id="tradeoffs" title="Single-CDN architecture">
         <div class="mt-4 p-4 bg-paper-alt dark:bg-dark-panel border border-hairline dark:border-dark-border">
         <p>
-          UNPKG runs on one edge provider, Cloudflare, instead of spreading traffic across several CDNs. That is a
-          real trade: we give up multi-provider failover. In return, the edge, the cache layers, Shield enforcement,
-          and our testing infrastructure all behave as one system, which is what makes the verified-caching and
-          hot-swap behavior above possible.
+          UNPKG runs on Cloudflare rather than splitting traffic across multiple CDNs. We give up multi-CDN failover
+          in exchange for a simpler stack where edge caching, digest verification, and Shield enforcement operate as
+          one system.
         </p>
         </div>
       </PageSection>
@@ -168,7 +164,7 @@ export function StatusPage({ appOrigin, esmOrigin }: { appOrigin: string; esmOri
     <MarketingPage
       current="/status"
       heading="Status and reliability"
-      intro="Live checks against the surfaces that serve your files, run from your own browser."
+      intro="Live reachability checks run from your browser against UNPKG's endpoints."
     >
       <div class="mt-10">
         <Hydrate>
@@ -185,7 +181,7 @@ export function GuidesPage({ origin }: { origin: string }): VNode {
     <MarketingPage
       current="/guides"
       heading="Guides"
-      intro="Everything UNPKG can do, one topic at a time. Start with loading files, or jump to the workflow you need."
+      intro="Guides covering URL patterns, import maps, inline scripts, ES modules, metadata, caching, and security."
     >
       <div class="mt-8 overflow-x-auto">
         <table class="w-full text-left text-sm border-collapse">
@@ -258,7 +254,7 @@ export function AboutPage(): VNode {
     <MarketingPage
       current="/about"
       heading="About UNPKG"
-      intro="UNPKG is a fast, global content delivery network for everything on npm. It is an open source project, maintained in the open, and free to use."
+      intro="UNPKG is a fast, global content delivery network for everything on npm. It is open source and free to use."
     >
       <PageSection id="project" title="The project">
         <p class="mt-4">
@@ -296,11 +292,7 @@ export function AboutPage(): VNode {
           <a class={link} href="https://github.com/unpkg/unpkg">
             GitHub repository
           </a>
-          . If a package on npm is malicious, report it to npm as well, and see how{" "}
-          <a class={link} href="https://shield.unpkg.com/">
-            UNPKG Shield
-          </a>{" "}
-          can protect your domains from it in the meantime.
+          . If a package on npm is malicious, report it to npm as well.
         </p>
       </PageSection>
 
@@ -319,18 +311,18 @@ export function AboutPage(): VNode {
         </p>
       </PageSection>
 
-      <PageSection id="terms" title="Terms, in plain language">
+      <PageSection id="terms" title="Terms">
         <ul class="mt-4 ml-6 list-disc list-outside">
           <li class="marker:pr-2">
             UNPKG serves files from public npm packages, as published. Package contents belong to their maintainers
             and are under their licenses.
           </li>
           <li class="marker:pr-2 mt-2">
-            The service is provided free, as-is, without a contractual SLA. The{" "}
+            The service is provided free, as-is, with no SLA. You can test live reachability on the{" "}
             <a class={link} href="/status">
               status page
-            </a>{" "}
-            describes how it is run and how we communicate about reliability.
+            </a>
+            .
           </li>
           <li class="mt-2">
             This website uses Google Analytics to understand aggregate usage. Serving files requires no account and
