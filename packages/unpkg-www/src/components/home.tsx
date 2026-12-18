@@ -69,7 +69,7 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
           <div class="p-4 border-b sm:border-b-0 lg:border-r border-hairline dark:border-dark-border">
             <svg class="w-6 h-6 text-accent dark:text-dark-link" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5" /><path stroke-linecap="round" stroke-linejoin="round" d="m8.5 12.2 2.4 2.4 4.6-5" /></svg>
                   <dt class="mt-2.5 font-semibold text-ink dark:text-dark-foreground">Verified bytes</dt>
-            <dd class="mt-1 text-[0.95rem] leading-snug text-slate-600 dark:text-dark-secondary">Every file is digest-checked before it is cached, and corrupt entries heal themselves.</dd>
+            <dd class="mt-1 text-[0.95rem] leading-snug text-slate-600 dark:text-dark-secondary">Every file is digest-checked before it is cached. Corrupt entries are evicted and refetched.</dd>
           </div>
           <div class="p-4">
             <svg class="w-6 h-6 text-accent dark:text-dark-link" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3 5 5.8v5.4c0 4.3 2.9 7.4 7 9.3 4.1-1.9 7-5 7-9.3V5.8L12 3Z" /><path stroke-linecap="round" stroke-linejoin="round" d="m9.3 11.8 2 2 3.6-3.9" /></svg>
@@ -128,13 +128,13 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
               <a class={link} href="/guides/loading-files">
                 Load files from npm
               </a>
-              : any file, any package, one URL. Versions, entry points, and exports resolution explained.
+              : load any file from any npm package by URL, with version and exports resolution.
             </li>
             <li class="marker:pr-2 mt-2">
               <a class={link} href="/guides/nobuild-apps">
                 Build apps with no build step
               </a>
-              : import maps turn a plain HTML file into a working app.
+              : use import maps to load dependencies directly from an HTML file.
             </li>
             <li class="marker:pr-2 mt-2">
               <a class={link} href="/guides/browser-modules">
@@ -174,20 +174,16 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
 
         <section id="agents">
           <h2 class="mt-20 mb-6 text-xl font-semibold text-slate-900 dark:text-dark-foreground">
-            UNPKG, inside your AI agent
+            UNPKG for AI agents
           </h2>
           <p>
-            Agents are bad at recalling npm: versions that don't exist, files that were never published. The{" "}
-            UNPKG MCP server{" "}
-            gives your agent live resolution, real file listings, project audits, and import-map validation — so
-            it builds direct UNPKG file lookups from facts, and tells you when a framework should keep its bundle
-            instead.
+            AI agents often guess npm versions and file paths that do not exist. The UNPKG MCP server gives your agent
+            live package resolution, file listings, project audits, and import-map validation.
           </p>
           <p class="mt-4">
-            It also checks what you're about to ship. Ask about any dependency — or your whole project — and it
-            answers with exact-version malware verdicts and CVE checks, including the version to upgrade to. No
-            account is needed for packages you name; connect a Shield account and it does the same for everything
-            your domains actually serve, ranked by your traffic.
+            It also checks dependencies for known malware and CVEs and suggests safe versions to upgrade to. You can
+            check named packages without an account, or connect a Shield account to audit everything served on your
+            domains.
           </p>
           <div class="mt-6 p-4 bg-paper-alt dark:bg-dark-panel">
             <p class="font-mono text-base">
@@ -209,17 +205,17 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
             Running in production
           </h2>
           <p>
-            Exact-version files are cached at the edge for a year, and every cached byte is digest-verified. A
-            damaged entry is evicted and refetched, never served. If a version has to be withdrawn, it can be
-            evicted from every cache layer without touching any other version. The{" "}
+            Exact-version files are cached at the edge for a year, and every cached file is digest-verified. Damaged
+            entries are evicted and refetched instead of served. When a version must be removed, it can be evicted from
+            every cache layer without affecting other versions. See the{" "}
             <a class={link} href="/network">
               network page
             </a>{" "}
-            explains how, and the{" "}
+            for details, or check live endpoints on the{" "}
             <a class={link} href="/status">
               status page
-            </a>{" "}
-            describes how changes ship safely.
+            </a>
+            .
           </p>
           <div class="mt-8 p-4 bg-paper-alt dark:bg-dark-panel">
             <p>
@@ -227,10 +223,10 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
               <a class={link} href="https://shield.unpkg.com/" title="UNPKG Shield">
                 UNPKG Shield
               </a>{" "}
-              (currently in Beta) watches every npm release as it publishes. Arm a domain and a compromised version
-              is pinned to the last known-good release (or blocked) at the edge, before a browser executes it.{" "}
+              (in beta) monitors npm releases as they publish and can pin or block compromised versions at the edge
+              for registered domains.{" "}
               <a class={link} href="/guides/supply-chain-security">
-                How supply-chain defense works
+                Read the supply chain security guide
               </a>
               .
             </p>

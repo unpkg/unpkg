@@ -32,9 +32,9 @@ No-build app with an import map:
 
 ## Choosing a version specifier
 
-- Exact versions are permanent and cache best; updates are deliberate.
-- Patch-level ranges (e.g. `preact@10.26`) receive bug fixes within a release line automatically. This is a good production default.
-- Loose ranges and tags always resolve to the newest matching release, via a redirect to the permanent URL.
+- Exact versions (e.g. `preact@10.26.4`) are permanent and cache best at the edge. Pin the full version in production.
+- Patch-level ranges (e.g. `preact@10.26`) take patch releases within a release line automatically, at the cost of a redirect.
+- Loose ranges and dist-tags always resolve to the newest matching release via a redirect to the permanent URL.
 
 ## Discovering package contents
 

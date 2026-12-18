@@ -1,6 +1,6 @@
 # UNPKG
 
-UNPKG is a fast, global content delivery network for everything on npm. Load any file from any package with a URL — no install, no build step:
+UNPKG is a fast, global content delivery network for everything on npm. Load any file from any package by URL:
 
 ```
 https://unpkg.com/:package@:version/:file
@@ -48,11 +48,9 @@ Append `?module` to a package URL and UNPKG rewrites its bare imports to UNPKG U
 
 Ranges and tags (`preact@^10`, `preact@latest`) redirect to the exact version they resolve to, so the response you ultimately get is always a permanent URL.
 
-- **Exact versions** (e.g. `preact@10.26.4`) are permanent and cache best. Bug fixes arrive only when you update the URL.
-- **Patch-level ranges** (e.g. `preact@10.26`) take bug fixes within a release line automatically, while major and minor changes stay deliberate. This is a good default for production pages.
-- **Loose ranges and tags** always give you the newest matching release, at the cost of a redirect on the way in.
-
-The security side of letting versions move is what [UNPKG Shield](https://shield.unpkg.com/) (currently in beta) is for: it watches every npm release as it publishes and can pin or swap a compromised version at the edge before a browser executes it.
+- **Exact versions** (e.g. `preact@10.26.4`) are permanent and cache best at the edge. Pin the full version in production.
+- **Patch-level ranges** (e.g. `preact@10.26`) take patch releases within a release line automatically, at the cost of a redirect.
+- **Loose ranges and tags** always resolve to the newest matching release, via a redirect to the permanent URL.
 
 ## Discovering what's in a package
 
@@ -80,9 +78,9 @@ Machine-readable versions of the site are available for agents and crawlers: eve
 
 ## UNPKG for AI agents
 
-The [UNPKG MCP server](https://mcp.unpkg.com/) gives AI agents live UNPKG and npm data instead of recalled versions and file paths: resolution, file listings, project audits, and import-map validation for direct UNPKG file lookups. It also checks dependencies before they ship — exact-version malware verdicts and CVE checks against a named package or a whole project, with the version to upgrade to — and, with an optional UNPKG Shield account, the same checks for everything your domains actually serve.
+The [UNPKG MCP server](https://mcp.unpkg.com/) gives AI agents live package resolution, file listings, project audits, and import-map validation instead of guessing npm versions and file paths. It also checks dependencies for known malware and CVEs and suggests versions to upgrade to. With an optional UNPKG Shield account, it can audit everything served on your domains.
 
-Connect your agent at https://mcp.unpkg.com/ (per-client setup, tools, and example prompts).
+Setup instructions and tool docs are at https://mcp.unpkg.com/.
 
 ## Development
 

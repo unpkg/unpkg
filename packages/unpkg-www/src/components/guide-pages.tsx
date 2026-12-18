@@ -78,7 +78,7 @@ export const GUIDES: GuideDef[] = [
       "How UNPKG Shield watches npm releases, pins or blocks compromised versions at the edge, and gives package owners visibility into where their code runs.",
     heading: "Supply chain security",
     intro:
-      "A compromised npm release can reach production pages in minutes. UNPKG Shield watches every release as it publishes and can substitute a known-good version at the edge before a browser ever executes the bad one.",
+      "UNPKG Shield watches npm releases as they publish and can pin or block compromised versions at the edge before browsers run them.",
   },
 ];
 
@@ -255,8 +255,7 @@ export function NobuildAppsGuide(): VNode {
           <a class={link} href="https://developer.mozilla.org/en-US/docs/Web/HTML/Element/script/type/importmap">
             import map
           </a>{" "}
-          tells the browser where bare imports like <code class={code}>preact</code> should load from. Point them at
-          UNPKG and a plain HTML file becomes a working app:
+          Point them at UNPKG to load npm packages directly from an HTML file:
         </p>
         <div class="mt-6">
           <CodeBlock>
@@ -278,21 +277,16 @@ export function NobuildAppsGuide(): VNode {
           </CodeBlock>
         </div>
         <p class="mt-6">
-          Pin exact versions in the map so the browser cache and the edge cache both stay hot, with the{" "}
+          Pin exact versions in the import map for immutable caching. Use semver ranges if you want automatic
+          updates, at the cost of a redirect and taking new releases as they publish. See{" "}
           <a class={link} href="/guides/cache-performance">
-            same trade-off as any pinned URL
-          </a>
-          : patches only arrive when you update the map. Looser specifiers, patch-level ones especially, flow
-          updates automatically at the cost of a redirect and accepting whatever the next release brings. The
-          security side of that risk is what{" "}
-          <a class={link} href="/guides/supply-chain-security">
-            supply-chain defense at the edge
+            cache performance
           </a>{" "}
-          is for. For packages that aren't published as browser modules,{" "}
+          for more on version pinning. For packages not published as browser modules, use{" "}
           <a class={link} href="/guides/browser-modules">
             esm.unpkg.com
-          </a>{" "}
-          converts them first.
+          </a>
+          .
         </p>
       </PageSection>
     </GuideShell>
@@ -528,29 +522,23 @@ export function CachePerformanceGuide(): VNode {
           .
         </p>
         <p class="mt-4">
-          That speed is a trade-off, not a free win: a fully pinned URL never changes, so bug fixes and patches only
-          arrive when you update it. Looser specifiers flow updates to you automatically, at the cost of a redirect
-          on the way in and accepting whatever the next release brings. A middle path is a patch-level specifier
-          (such as <code class={code}>preact@10.26</code>), which takes bug fixes within a release line while major
-          and minor changes stay deliberate. Which side you choose is a judgment call, and the security side of it
-          is exactly the risk{" "}
-          <a class={link} href="/guides/supply-chain-security">
-            UNPKG Shield
-          </a>{" "}
-          exists to carry, by watching new releases and stopping the bad ones at the edge whichever way you pin.
+          Pinned URLs never change, so you only get bug fixes when you update the version. Semver ranges and
+          dist-tags pick up new releases automatically, at the cost of a redirect on every request. A patch-level
+          range (such as <code class={code}>preact@10.26</code>) takes patch releases automatically while keeping
+          major and minor upgrades manual.
         </p>
       </PageSection>
 
-      <PageSection id="verified" title="Verified, self-healing entries">
+      <PageSection id="verified" title="Verified cache entries">
         <p class="mt-4">
-          Before a file enters any cache layer it is length- and digest-verified against the origin's response. An
-          entry that fails verification later is evicted and refetched rather than served. If a version has to be
-          withdrawn, operators can evict that exact <code class={code}>package@version</code> from every layer
-          without disturbing any other version. The{" "}
+          Every file is length- and digest-verified against the origin response before it is cached. An entry that
+          fails verification is evicted and refetched instead of served. When a version must be withdrawn, operators
+          can evict that exact <code class={code}>package@version</code> from every cache layer without affecting
+          other versions. See the{" "}
           <a class={link} href="/network">
             network page
           </a>{" "}
-          explains the machinery.
+          for details.
         </p>
       </PageSection>
     </GuideShell>
@@ -574,40 +562,34 @@ export function SupplyChainSecurityGuide(): VNode {
             known-good release at the edge (or blocked) before a browser executes it.
           </li>
           <li class="marker:pr-2 mt-2">
-            <span class="font-semibold">Monitoring domains</span> stay unarmed and simply observe, so you can watch
-            first and enforce when ready.
+            <span class="font-semibold">Monitoring domains</span> stay unarmed and log matches without changing
+            responses, so you can observe before enforcing.
           </li>
           <li class="mt-2">
             <span class="font-semibold">Package owners</span> can see which domains serve their packages and which
-            versions are live, so a hijacked release stops being invisible.
+            versions are in use.
           </li>
         </ul>
       </PageSection>
 
-      <PageSection id="why-not-sri" title="Why not just use SRI?">
+      <PageSection id="why-not-sri" title="Shield vs. SRI">
         <p class="mt-4">
-          Subresource Integrity is a good tool, and the two approaches solve different problems. An SRI hash proves
-          the bytes you received are the bytes you pinned, and nothing more. It can't tell you whether a new release is
-          safe, and every update, including critical bug fixes, waits on someone updating hashes across every page
-          and dependency.
+          Subresource Integrity (SRI) verifies that a file matches a hash you pinned in your HTML. It guarantees the
+          bytes did not change, but it requires updating hashes whenever you upgrade a dependency and does not tell
+          you whether a newly published version is safe.
         </p>
         <p class="mt-4">
-          Shield takes the other direction: instead of each site verifying bytes by hand, every release is judged
-          once, centrally, as it publishes, and a bad one is stopped at the edge for everyone armed against it. No
-          hash maintenance, and no deploy on your side when something goes wrong.
+          UNPKG Shield inspects releases as they publish and enforces pin or block rules at the edge, without hash
+          maintenance or a deploy on your side. Use SRI if you want cryptographic verification with no intermediary;
+          use Shield if you want edge-level protection across updates.
         </p>
         <p class="mt-4">
-          It's a genuine choice. If you pin and verify hashes yourself, keep doing that. It's the right model when
-          you want to trust no intermediary. If you'd rather not maintain hashes across every dependency and update,
-          Shield is the barrier that stays current for you.
-        </p>
-        <p class="mt-4">
-          Enforcement happens on the normal request path described on the{" "}
+          Enforcement runs on the request path described on the{" "}
           <a class={link} href="/network">
             network page
           </a>
-          : the check runs before any cache is consulted, and a pinned response is served under the clean version's
-          cache key. Join the beta at{" "}
+          , before cache lookup, and pinned responses are served under the clean version's cache key. Join the beta
+          at{" "}
           <a class={link} href="https://shield.unpkg.com/register">
             shield.unpkg.com/register
           </a>

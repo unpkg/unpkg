@@ -46,5 +46,3 @@ Direct `.css` files serve as CSS. With `?module`, a stylesheet becomes a constru
 ## Errors and redirects
 
 Invalid specifiers and unsupported combinations return JSON errors with a machine-readable `code`. Unpinned or non-canonical requests redirect (301) to the resolved, version-pinned URL so generated imports stay stable and cacheable for a year.
-
-The esm.unpkg.com landing page is a thin pointer to this guide, which is the canonical documentation.
