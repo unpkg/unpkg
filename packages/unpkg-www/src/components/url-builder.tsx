@@ -16,7 +16,7 @@ export function UrlBuilder({ esmOrigin, origin }: { esmOrigin: string; origin: s
   let esmUrl = `${esmOrigin}/${encoded}`;
 
   return (
-    <div class="border border-hairline-strong dark:border-dark-border-strong bg-white dark:bg-dark-panel p-4 text-slate-900 dark:text-dark-secondary">
+    <div class="border border-hairline-strong dark:border-dark-border-strong bg-paper dark:bg-dark-panel p-4 text-zinc-800 dark:text-dark-secondary">
       <label class="block text-base font-semibold text-ink dark:text-dark-foreground" htmlFor="url-builder-package">
         Try it: build a URL
       </label>
@@ -26,7 +26,7 @@ export function UrlBuilder({ esmOrigin, origin }: { esmOrigin: string; origin: s
         value={pkg}
         onInput={(event) => setPkg((event.target as HTMLInputElement).value)}
         placeholder="package name, e.g. react"
-        class="mt-2 w-full px-3 py-2 text-base bg-paper dark:bg-dark-page border border-hairline-strong dark:border-dark-border-strong text-ink dark:text-dark-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-deep"
+        class="mt-2 w-full px-3 py-2 text-base bg-paper-alt/60 dark:bg-dark-page border border-hairline-strong dark:border-dark-border-strong text-ink dark:text-dark-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent dark:focus-visible:outline-dark-link"
       />
       <ul class="mt-3 text-base space-y-1.5">
         <li>

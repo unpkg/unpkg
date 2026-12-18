@@ -291,7 +291,7 @@ describe("handleRequest", () => {
     expect(html).toContain("hljs-dark-listing");
     expect(html).toContain("hljs-frame");
     expect(html).not.toContain('class="hljs-listing');
-    expect(html).toContain("focus-visible:outline-slate-500");
+    expect(html).toContain("focus-visible:outline-accent");
     expect(html).toContain("inline-link text-accent");
     expect(html).toContain('href="https://github.com/unpkg"');
     expect(html).toContain('href="https://x.com/unpkg"');

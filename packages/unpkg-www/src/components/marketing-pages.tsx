@@ -6,7 +6,7 @@ import { StatusChecks } from "./status-checks.tsx";
 import { MarketingPage, PageSection } from "./site-chrome.tsx";
 
 const link = "inline-link text-accent dark:text-dark-link hover:underline";
-const code = "text-sm bg-paper-alt dark:bg-dark-panel";
+const code = "text-sm px-1 py-0.5 rounded bg-paper-alt dark:bg-dark-panel text-ink dark:text-dark-foreground";
 
 export function NetworkPage({ origin }: { origin: string }): VNode {
   return (
@@ -16,7 +16,7 @@ export function NetworkPage({ origin }: { origin: string }): VNode {
       intro="Requests are served from Cloudflare's global network, backed by a multi-region origin that fetches and verifies files directly from npm tarballs."
     >
       <PageSection id="request-flow" title="The path of a request">
-        <figure class="mt-6 border border-hairline-strong dark:border-dark-border-strong bg-white dark:bg-dark-panel p-4 overflow-x-auto">
+        <figure class="mt-6 border border-hairline-strong dark:border-dark-border-strong bg-paper dark:bg-dark-panel p-4 overflow-x-auto">
           <ol class="min-w-[560px]">
             {[
               { name: "Browser cache", detail: "Exact-version files, up to a year. Shield-pinned responses are never stored here." },
@@ -27,18 +27,18 @@ export function NetworkPage({ origin }: { origin: string }): VNode {
             ].map((layer, i, layers) => (
               <li key={layer.name}>
                 <div class="flex gap-4 items-baseline border border-hairline dark:border-dark-border bg-paper dark:bg-dark-page px-4 py-3">
-                  <span class="font-semibold text-accent-deep dark:text-dark-link whitespace-nowrap">{layer.name}</span>
+                  <span class="font-semibold text-accent dark:text-dark-link whitespace-nowrap">{layer.name}</span>
                   <span class="text-base">{layer.detail}</span>
                 </div>
                 {i < layers.length - 1 && (
-                  <div aria-hidden="true" class="text-center text-slate-400 dark:text-dark-muted leading-4">
+                  <div aria-hidden="true" class="text-center text-zinc-400 dark:text-dark-muted leading-4">
                     ↓
                   </div>
                 )}
               </li>
             ))}
           </ol>
-          <figcaption class="mt-2 text-sm text-slate-600 dark:text-dark-secondary">
+          <figcaption class="mt-2 text-sm text-zinc-600 dark:text-dark-secondary">
             A request stops at the first layer that can answer it. Shield runs in the Worker, ahead of every cache
             layer below the browser.
           </figcaption>
@@ -208,7 +208,7 @@ export function GuidesPage({ origin }: { origin: string }): VNode {
 
       <PageSection id="quickstart" title="Quickstart">
         <p class="mt-4">Load any file from any npm package with a script tag:</p>
-        <p class="mt-6 p-4 bg-paper-alt dark:bg-dark-panel">
+        <p class="mt-6 p-4 border border-hairline dark:border-dark-border bg-paper-alt dark:bg-dark-panel">
           <code class={code}>&lt;script src="https://unpkg.com/preact@10.26.4/dist/preact.min.js"&gt;&lt;/script&gt;</code>
         </p>
         <p class="mt-6">

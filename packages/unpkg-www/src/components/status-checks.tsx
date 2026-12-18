@@ -105,7 +105,7 @@ export function StatusChecks({ appOrigin, esmOrigin }: { appOrigin: string; esmO
   }, []);
 
   return (
-    <div class="border border-hairline-strong dark:border-dark-border-strong bg-white dark:bg-dark-panel">
+    <div class="border border-hairline-strong dark:border-dark-border-strong bg-paper dark:bg-dark-panel">
       <ul>
         {checks.map((check) => {
           let result = results[check.id] ?? { state: "checking" as CheckState };
@@ -117,12 +117,12 @@ export function StatusChecks({ appOrigin, esmOrigin }: { appOrigin: string; esmO
               <span
                 aria-hidden="true"
                 class={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                  result.state === "ok" ? "bg-[#5c8a6f]" : result.state === "fail" ? "bg-[#b8513f]" : "bg-slate-300 dark:bg-dark-border-strong"
+                  result.state === "ok" ? "bg-emerald-500" : result.state === "fail" ? "bg-rose-500" : "bg-zinc-300 dark:bg-dark-border-strong"
                 }`}
               />
               <span class="font-semibold text-ink dark:text-dark-foreground">{check.label}</span>
-              <span class="text-slate-600 dark:text-dark-secondary">{check.detail}</span>
-              <span class="ml-auto text-sm text-slate-600 dark:text-dark-secondary">
+              <span class="text-zinc-600 dark:text-dark-secondary">{check.detail}</span>
+              <span class="ml-auto text-sm text-zinc-600 dark:text-dark-secondary">
                 {result.state === "ok" ? "Operational" : result.state === "fail" ? "Not reachable" : "Checking…"}
               </span>
             </li>

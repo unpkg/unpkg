@@ -10,7 +10,7 @@ export function CodeBlock({ children }: { children: string }): VNode {
   let html = highlightCode(code);
 
   return (
-    <div class="hljs-frame border border-hairline-strong dark:border-dark-border-strong bg-white dark:bg-dark-page">
+    <div class="hljs-frame border border-hairline-strong dark:border-dark-border bg-zinc-50 dark:bg-dark-code text-zinc-900">
       <div
         class="hljs-dark-listing p-4 font-mono text-sm leading-6 whitespace-pre overflow-x-auto"
         style={{ tabSize }}

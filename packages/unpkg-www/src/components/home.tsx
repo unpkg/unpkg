@@ -7,7 +7,7 @@ import { UrlBuilder } from "./url-builder.tsx";
 import { btnPrimary, btnSecondary, SiteFooter, SiteHeader } from "./site-chrome.tsx";
 
 const link = "inline-link text-accent dark:text-dark-link hover:underline";
-const code = "text-sm bg-paper-alt dark:bg-dark-panel";
+const code = "text-sm px-1 py-0.5 rounded bg-paper-alt dark:bg-dark-panel text-ink dark:text-dark-foreground";
 
 /**
  * The homepage is a landing page: what UNPKG is, how to start, why it can
@@ -21,9 +21,9 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
   return (
     <Fragment>
       <SiteHeader current="/" />
-      <header class="mx-auto lg:max-w-screen-md px-8 text-slate-900 dark:text-dark-secondary">
+      <header class="mx-auto lg:max-w-screen-md px-8 text-zinc-800 dark:text-dark-secondary">
         <h1 class="mt-24 text-7xl text-center font-black text-ink dark:text-dark-foreground">UNPKG</h1>
-        <p class="mt-8 text-center text-xl text-slate-900 dark:text-dark-secondary leading-relaxed">
+        <p class="mt-8 text-center text-xl text-zinc-800 dark:text-dark-secondary leading-relaxed">
           The CDN for everything on{" "}
           <a class={link} href="https://www.npmjs.com/">
             npm
@@ -38,7 +38,7 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
             Browse a package
           </a>
         </p>
-        <p class="mt-10 p-4 text-center bg-paper-alt dark:bg-dark-panel">
+        <p class="mt-10 p-4 text-center border border-hairline dark:border-dark-border bg-paper-alt dark:bg-dark-panel">
           <code class="text-sm sm:hidden">unpkg.com/:pkg@:ver/:file</code>
           <code class="text-sm hidden sm:block">{url("/:package@:version/:file")}</code>
         </p>
@@ -49,12 +49,12 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
         </div>
       </header>
 
-      <main class="mx-auto lg:max-w-screen-md text-lg text-slate-900 dark:text-dark-secondary leading-relaxed max-w-full px-8">
-        <dl class="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-hairline-strong dark:border-dark-border-strong bg-white dark:bg-dark-panel shadow-[0_1px_2px_rgba(14,26,35,0.06)] text-base">
+      <main class="mx-auto lg:max-w-screen-md text-lg text-zinc-800 dark:text-dark-secondary leading-relaxed max-w-full px-8">
+        <dl class="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-hairline-strong dark:border-dark-border-strong bg-paper dark:bg-dark-panel shadow-[0_1px_2px_rgba(9,9,11,0.05)] text-base">
           <div class="p-4 border-b sm:border-b-0 lg:border-r border-hairline dark:border-dark-border">
             <svg class="w-6 h-6 text-accent dark:text-dark-link" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5" /><path stroke-linecap="round" d="M3.5 12h17M12 3.5c2.3 2.3 3.4 5.2 3.4 8.5s-1.1 6.2-3.4 8.5c-2.3-2.3-3.4-5.2-3.4-8.5S9.7 5.8 12 3.5Z" /></svg>
                   <dt class="mt-2.5 font-semibold text-ink dark:text-dark-foreground">Global edge</dt>
-            <dd class="mt-1 text-[0.95rem] leading-snug text-slate-600 dark:text-dark-secondary">
+            <dd class="mt-1 text-[0.95rem] leading-snug text-zinc-600 dark:text-dark-secondary">
               Served from Cloudflare's network, close to browsers everywhere.{" "}
               <a class={link} href="/network">
                 Network
@@ -64,17 +64,17 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
           <div class="p-4 border-b sm:border-b-0 lg:border-r border-hairline dark:border-dark-border">
             <svg class="w-6 h-6 text-accent dark:text-dark-link" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v2A2.5 2.5 0 0 1 17.5 10h-11A2.5 2.5 0 0 1 4 7.5v-2ZM4 16a2.5 2.5 0 0 1 2.5-2.5h11A2.5 2.5 0 0 1 20 16v2a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18v-2Z" /><path stroke-linecap="round" d="M7 6.5h.01M7 17h.01" /></svg>
                   <dt class="mt-2.5 font-semibold text-ink dark:text-dark-foreground">11 origin regions</dt>
-            <dd class="mt-1 text-[0.95rem] leading-snug text-slate-600 dark:text-dark-secondary">Files are fetched from origin machines across the Americas, Europe, Asia, and Australia.</dd>
+            <dd class="mt-1 text-[0.95rem] leading-snug text-zinc-600 dark:text-dark-secondary">Files are fetched from origin machines across the Americas, Europe, Asia, and Australia.</dd>
           </div>
           <div class="p-4 border-b sm:border-b-0 lg:border-r border-hairline dark:border-dark-border">
             <svg class="w-6 h-6 text-accent dark:text-dark-link" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5" /><path stroke-linecap="round" stroke-linejoin="round" d="m8.5 12.2 2.4 2.4 4.6-5" /></svg>
                   <dt class="mt-2.5 font-semibold text-ink dark:text-dark-foreground">Verified bytes</dt>
-            <dd class="mt-1 text-[0.95rem] leading-snug text-slate-600 dark:text-dark-secondary">Every file is digest-checked before it is cached. Corrupt entries are evicted and refetched.</dd>
+            <dd class="mt-1 text-[0.95rem] leading-snug text-zinc-600 dark:text-dark-secondary">Every file is digest-checked before it is cached. Corrupt entries are evicted and refetched.</dd>
           </div>
           <div class="p-4">
             <svg class="w-6 h-6 text-accent dark:text-dark-link" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3 5 5.8v5.4c0 4.3 2.9 7.4 7 9.3 4.1-1.9 7-5 7-9.3V5.8L12 3Z" /><path stroke-linecap="round" stroke-linejoin="round" d="m9.3 11.8 2 2 3.6-3.9" /></svg>
                   <dt class="mt-2.5 font-semibold text-ink dark:text-dark-foreground">Supply-chain defense</dt>
-            <dd class="mt-1 text-[0.95rem] leading-snug text-slate-600 dark:text-dark-secondary">
+            <dd class="mt-1 text-[0.95rem] leading-snug text-zinc-600 dark:text-dark-secondary">
               <a class={link} href="https://shield.unpkg.com/">
                 UNPKG Shield
               </a>{" "}
@@ -84,7 +84,7 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
         </dl>
 
         <section id="quickstart">
-          <h2 class="mt-20 mb-6 text-xl font-semibold text-slate-900 dark:text-dark-foreground">Start in one line</h2>
+          <h2 class="mt-20 mb-6 text-xl font-semibold text-ink dark:text-dark-foreground">Start in one line</h2>
           <p>
             Point a script tag at a package file. Pin the full version in production so the response comes straight
             from the edge cache:
@@ -122,7 +122,7 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
         </section>
 
         <section id="ways-to-use">
-          <h2 class="mt-20 mb-6 text-xl font-semibold text-slate-900 dark:text-dark-foreground">Ways to use UNPKG</h2>
+          <h2 class="mt-20 mb-6 text-xl font-semibold text-ink dark:text-dark-foreground">Ways to use UNPKG</h2>
           <ul class="ml-6 list-disc list-outside">
             <li class="marker:pr-2">
               <a class={link} href="/guides/loading-files">
@@ -173,7 +173,7 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
         </section>
 
         <section id="agents">
-          <h2 class="mt-20 mb-6 text-xl font-semibold text-slate-900 dark:text-dark-foreground">
+          <h2 class="mt-20 mb-6 text-xl font-semibold text-ink dark:text-dark-foreground">
             UNPKG for AI agents
           </h2>
           <p>
@@ -185,7 +185,7 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
             check named packages without an account, or connect a Shield account to audit everything served on your
             domains.
           </p>
-          <div class="mt-6 p-4 bg-paper-alt dark:bg-dark-panel">
+          <div class="mt-6 p-4 border border-hairline dark:border-dark-border bg-paper-alt dark:bg-dark-panel">
             <p class="font-mono text-base">
               "Is lodash@4.17.20 safe to load? Check it for malware and CVEs."
             </p>
@@ -201,7 +201,7 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
         </section>
 
         <section id="production">
-          <h2 class="mt-20 mb-6 text-xl font-semibold text-slate-900 dark:text-dark-foreground">
+          <h2 class="mt-20 mb-6 text-xl font-semibold text-ink dark:text-dark-foreground">
             Running in production
           </h2>
           <p>
@@ -217,7 +217,7 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
             </a>
             .
           </p>
-          <div class="mt-8 p-4 bg-paper-alt dark:bg-dark-panel">
+          <div class="mt-8 p-4 border border-hairline dark:border-dark-border bg-paper-alt dark:bg-dark-panel">
             <p>
               <span class="font-semibold">Serving production traffic through UNPKG?</span>{" "}
               <a class={link} href="https://shield.unpkg.com/" title="UNPKG Shield">
@@ -234,7 +234,7 @@ export function Home({ esmOrigin, origin }: { esmOrigin: string; origin: string 
         </section>
 
         <section id="about">
-          <h2 class="mt-20 mb-6 text-xl font-semibold text-slate-900 dark:text-dark-foreground">Open source</h2>
+          <h2 class="mt-20 mb-6 text-xl font-semibold text-ink dark:text-dark-foreground">Open source</h2>
           <p>
             UNPKG is an{" "}
             <a class={link} href="https://github.com/unpkg" title="UNPKG on GitHub">

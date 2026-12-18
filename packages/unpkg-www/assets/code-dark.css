@@ -1,6 +1,6 @@
-[data-theme="dark"] .hljs-dark-listing{
+[data-theme="dark"] .hljs-dark-listing {
   background: var(--color-dark-code);
-  color: #d5ced9;
+  color: #e4e4e7;
 }
 [data-theme="dark"] .hljs-frame,
 [data-theme="dark"] .hljs-frame > * {
@@ -8,46 +8,45 @@
 }
 [data-theme="dark"] .hljs-comment,
 [data-theme="dark"] .hljs-quote {
-  color: #a0a1a7cc;
+  color: #8b949e;
   font-style: italic;
 }
 [data-theme="dark"] .hljs-doctag,
 [data-theme="dark"] .hljs-keyword,
 [data-theme="dark"] .hljs-link,
-[data-theme="dark"] .hljs-formula {
-  color: #c74ded;
+[data-theme="dark"] .hljs-formula,
+[data-theme="dark"] .hljs-meta {
+  color: #c084fc;
 }
-[data-theme="dark"] .hljs-section {
-  color: #ff00aa;
-}
+[data-theme="dark"] .hljs-section,
 [data-theme="dark"] .hljs-name,
-[data-theme="dark"] .hljs-selector-tag {
-  color: #f92672;
-}
-[data-theme="dark"] .hljs-deletion {
-  color: #ee5d43;
+[data-theme="dark"] .hljs-selector-tag,
+[data-theme="dark"] .hljs-deletion,
+[data-theme="dark"] .hljs-symbol,
+[data-theme="dark"] .hljs-selector-id {
+  color: #f87171;
 }
 [data-theme="dark"] .hljs-subst {
-  color: #d5ced9;
+  color: #e4e4e7;
 }
 [data-theme="dark"] .hljs-literal {
-  color: #ee5d43;
+  color: #fb923c;
 }
 [data-theme="dark"] .hljs-string,
 [data-theme="dark"] .hljs-addition,
 [data-theme="dark"] .hljs-meta-string {
-  color: #96e072;
+  color: #86efac;
 }
-[data-theme="dark"] .hljs-regexp {
-  color: #7cb7ff;
+[data-theme="dark"] .hljs-regexp,
+[data-theme="dark"] .hljs-bullet,
+[data-theme="dark"] .hljs-title {
+  color: #60a5fa;
 }
-[data-theme="dark"] .hljs-attribute {
-  color: #ffe66d;
-}
+[data-theme="dark"] .hljs-attribute,
 [data-theme="dark"] .hljs-built_in,
 [data-theme="dark"] .hljs-class .hljs-title,
-[data-theme="dark"] .hljs-title {
-  color: #ffe66d;
+[data-theme="dark"] .hljs-number {
+  color: #fbbf24;
 }
 [data-theme="dark"] .hljs-attr,
 [data-theme="dark"] .hljs-variable,
@@ -56,20 +55,7 @@
 [data-theme="dark"] .hljs-selector-class,
 [data-theme="dark"] .hljs-selector-attr,
 [data-theme="dark"] .hljs-selector-pseudo {
-  color: #00e8c6;
-}
-[data-theme="dark"] .hljs-number {
-  color: #f39c12;
-}
-[data-theme="dark"] .hljs-symbol,
-[data-theme="dark"] .hljs-selector-id {
-  color: #ee5d43;
-}
-[data-theme="dark"] .hljs-bullet {
-  color: #ffe66d;
-}
-[data-theme="dark"] .hljs-meta {
-  color: #c74ded;
+  color: #38bdf8;
 }
 [data-theme="dark"] .hljs-emphasis {
   font-style: italic;

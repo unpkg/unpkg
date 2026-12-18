@@ -1,38 +1,38 @@
 .hljs-listing {
-  background: #fbfdff;
-  color: #383a42;
+  background: #fafafa;
+  color: #18181b;
 }
 .hljs-comment,
 .hljs-quote {
-  color: #a0a1a7;
+  color: #6b7280;
   font-style: italic;
 }
 .hljs-doctag,
 .hljs-keyword,
 .hljs-link,
 .hljs-formula {
-  color: #a626a4;
+  color: #7c3aed;
 }
 .hljs-section,
 .hljs-name,
 .hljs-selector-tag,
 .hljs-deletion,
 .hljs-subst {
-  color: #e45649;
+  color: #dc2626;
 }
 .hljs-literal {
-  color: #0184bb;
+  color: #0369a1;
 }
 .hljs-string,
 .hljs-regexp,
 .hljs-addition,
 .hljs-attribute,
 .hljs-meta-string {
-  color: #50a14f;
+  color: #15803d;
 }
 .hljs-built_in,
 .hljs-class .hljs-title {
-  color: #c18401;
+  color: #b45309;
 }
 .hljs-attr,
 .hljs-variable,
@@ -42,14 +42,14 @@
 .hljs-selector-attr,
 .hljs-selector-pseudo,
 .hljs-number {
-  color: #986801;
+  color: #0369a1;
 }
 .hljs-symbol,
 .hljs-bullet,
 .hljs-meta,
 .hljs-selector-id,
 .hljs-title {
-  color: #4078f2;
+  color: #2563eb;
 }
 .hljs-emphasis {
   font-style: italic;

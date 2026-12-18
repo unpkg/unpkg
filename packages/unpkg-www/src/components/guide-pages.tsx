@@ -6,7 +6,7 @@ import { RunDemo } from "./run-demo.tsx";
 import { PageSection, SiteFooter, SiteHeader } from "./site-chrome.tsx";
 
 const link = "inline-link text-accent dark:text-dark-link hover:underline";
-const code = "text-sm bg-paper-alt dark:bg-dark-panel";
+const code = "text-sm px-1 py-0.5 rounded bg-paper-alt dark:bg-dark-panel text-ink dark:text-dark-foreground";
 
 export interface GuideDef {
   slug: string;
@@ -98,8 +98,8 @@ function GuideShell({ guide, children }: { guide: GuideDef; children: VNode }): 
                     aria-current={entry.slug === guide.slug ? "page" : undefined}
                     class={
                       entry.slug === guide.slug
-                        ? "text-accent-deep dark:text-dark-link font-semibold"
-                        : "text-slate-600 dark:text-dark-secondary hover:text-ink dark:hover:text-dark-foreground hover:underline"
+                        ? "text-accent dark:text-dark-link font-semibold"
+                        : "text-zinc-600 dark:text-dark-secondary hover:text-ink dark:hover:text-dark-foreground hover:underline"
                     }
                   >
                     {entry.heading}
@@ -109,7 +109,7 @@ function GuideShell({ guide, children }: { guide: GuideDef; children: VNode }): 
             </ul>
           </nav>
         </aside>
-        <main class="flex-1 min-w-0 max-w-screen-md text-lg text-slate-900 dark:text-dark-secondary leading-relaxed py-2">
+        <main class="flex-1 min-w-0 max-w-screen-md text-lg text-zinc-800 dark:text-dark-secondary leading-relaxed py-2">
           <h1 class="mt-10 text-4xl font-black text-ink dark:text-dark-foreground">{guide.heading}</h1>
           <p class="mt-6 text-xl leading-relaxed">{guide.intro}</p>
           <p class="mt-6 text-base lg:hidden">
@@ -160,7 +160,7 @@ export function LoadingFilesGuide(): VNode {
   return (
     <GuideShell guide={guide}>
       <PageSection id="url-pattern" title="The URL pattern">
-        <p class="mt-4 p-4 text-center bg-paper-alt dark:bg-dark-panel">
+        <p class="mt-4 p-4 text-center border border-hairline dark:border-dark-border bg-paper-alt dark:bg-dark-panel">
           <code class={code}>unpkg.com/:package@:version/:file</code>
         </p>
         <ul class="mt-6 ml-6 list-disc list-outside">

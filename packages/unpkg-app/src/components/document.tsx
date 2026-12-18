@@ -45,7 +45,7 @@ export function Document({
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:site" content="@unpkg" />
         <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-        <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
 
         <link rel="icon" type="image/png" href="/favicon.png" />
         <script
@@ -72,7 +72,7 @@ gtag('config', 'UA-140352188-1');`,
           }}
         ></script>
       </head>
-      <body class="bg-paper dark:bg-dark-page text-slate-900 dark:text-dark-foreground">{children}</body>
+      <body class="bg-paper dark:bg-dark-page text-zinc-900 dark:text-dark-foreground">{children}</body>
     </html>
   );
 }

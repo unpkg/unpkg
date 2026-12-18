@@ -2,15 +2,14 @@ import { type VNode, Fragment } from "preact";
 
 /**
  * Shared site chrome for the marketing pages (home, /network, /status,
- * /guides, /about). Branding intentionally matches the long-standing
- * homepage: black UNPKG wordmark, slate text, blue links, slate panels,
- * and the dark-mode tokens from assets/styles.css. No new colors/fonts.
+ * /guides, /about) using the crisp neutral + cobalt blue palette and
+ * dark-mode tokens from assets/styles.css.
  */
 
 export const btnPrimary =
-  "inline-block px-5 py-2.5 rounded-md bg-accent-deep text-white font-semibold hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-deep";
+  "inline-block px-5 py-2.5 rounded-md bg-accent text-white font-semibold hover:bg-accent-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:focus-visible:outline-dark-link";
 export const btnSecondary =
-  "inline-block px-5 py-2.5 rounded-md border border-hairline-strong dark:border-dark-border-strong bg-white dark:bg-dark-panel text-ink dark:text-dark-foreground font-semibold hover:border-accent dark:hover:border-dark-link focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-deep";
+  "inline-block px-5 py-2.5 rounded-md border border-hairline-strong dark:border-dark-border-strong bg-paper dark:bg-dark-panel text-ink dark:text-dark-foreground font-semibold hover:bg-paper-alt dark:hover:bg-dark-hover hover:border-zinc-400 dark:hover:border-zinc-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:focus-visible:outline-dark-link";
 
 export const SITE_NAV = [
   { path: "/", label: "Overview" },
@@ -22,13 +21,13 @@ export const SITE_NAV = [
 
 export function SiteHeader({ current }: { current: string }): VNode {
   return (
-    <header class="sticky top-0 z-10 bg-paper dark:bg-dark-page border-b border-hairline dark:border-dark-border">
+    <header class="sticky top-0 z-10 bg-paper/95 dark:bg-dark-page/95 backdrop-blur-sm border-b border-hairline dark:border-dark-border">
       <div class="mx-auto lg:max-w-screen-md px-8 py-4 flex items-center justify-between gap-6">
         <a href="/" class="text-2xl font-black text-ink dark:text-dark-foreground" aria-label="UNPKG home">
           UNPKG
         </a>
         <nav aria-label="Site">
-          <ul class="flex flex-wrap items-center gap-x-5 gap-y-1 text-base text-slate-600 dark:text-dark-secondary">
+          <ul class="flex flex-wrap items-center gap-x-5 gap-y-1 text-base text-zinc-600 dark:text-dark-secondary">
             {SITE_NAV.filter((item) => item.path !== "/").map((item) => (
               <li key={item.path}>
                 <a
@@ -36,8 +35,8 @@ export function SiteHeader({ current }: { current: string }): VNode {
                   aria-current={current === item.path ? "page" : undefined}
                   class={
                     current === item.path
-                      ? "text-accent-deep dark:text-dark-link font-semibold hover:underline"
-                      : "hover:text-slate-900 dark:hover:text-dark-foreground hover:underline"
+                      ? "text-accent dark:text-dark-link font-semibold hover:underline"
+                      : "hover:text-ink dark:hover:text-dark-foreground hover:underline"
                   }
                 >
                   {item.label}
@@ -47,7 +46,7 @@ export function SiteHeader({ current }: { current: string }): VNode {
             <li>
               <a
                 href="https://shield.unpkg.com/"
-                class="hover:text-slate-900 dark:hover:text-dark-foreground hover:underline"
+                class="hover:text-ink dark:hover:text-dark-foreground hover:underline"
               >
                 Shield
               </a>
@@ -58,7 +57,7 @@ export function SiteHeader({ current }: { current: string }): VNode {
                 id="theme-toggle"
                 aria-label="Toggle dark mode"
                 title="Toggle dark mode"
-                class="block p-1.5 rounded-md hover:bg-paper-alt dark:hover:bg-dark-panel focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-deep"
+                class="block p-1.5 rounded-md hover:bg-paper-alt dark:hover:bg-dark-panel focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent dark:focus-visible:outline-dark-link"
               >
                 <svg class="theme-icon-moon w-5 h-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
@@ -77,14 +76,14 @@ export function SiteHeader({ current }: { current: string }): VNode {
 
 export function SiteFooter(): VNode {
   return (
-    <footer class="border-t border-hairline dark:border-dark-border text-slate-600 dark:text-dark-secondary">
+    <footer class="border-t border-hairline dark:border-dark-border text-zinc-600 dark:text-dark-secondary">
       <div class="mx-auto lg:max-w-screen-md px-8 pt-10 pb-24 flex flex-wrap items-start justify-between gap-6">
         <div>
           <p class="text-lg font-black text-ink dark:text-dark-foreground">UNPKG</p>
           <p class="mt-2 text-sm">The CDN for everything on npm. Open source and free to use.</p>
           <p class="mt-4 flex items-center gap-4">
             <a
-              class="text-slate-600 dark:text-dark-foreground hover:text-slate-950 dark:hover:text-dark-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-slate-500 dark:focus-visible:outline-dark-muted"
+              class="text-zinc-600 dark:text-dark-foreground hover:text-ink dark:hover:text-dark-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent dark:focus-visible:outline-dark-muted"
               href="https://github.com/unpkg"
               title="UNPKG on GitHub"
               aria-label="UNPKG on GitHub"
@@ -92,7 +91,7 @@ export function SiteFooter(): VNode {
               <GitHubIcon class="w-6 h-6" />
             </a>
             <a
-              class="text-slate-600 dark:text-dark-foreground hover:text-slate-950 dark:hover:text-dark-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-slate-500 dark:focus-visible:outline-dark-muted"
+              class="text-zinc-600 dark:text-dark-foreground hover:text-ink dark:hover:text-dark-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent dark:focus-visible:outline-dark-muted"
               href="https://x.com/unpkg"
               title="UNPKG on X"
               aria-label="UNPKG on X"
@@ -127,7 +126,7 @@ export function MarketingPage({
   return (
     <Fragment>
       <SiteHeader current={current} />
-      <main class="mx-auto lg:max-w-screen-md text-lg text-slate-900 dark:text-dark-secondary leading-relaxed max-w-full px-8">
+      <main class="mx-auto lg:max-w-screen-md text-lg text-zinc-800 dark:text-dark-secondary leading-relaxed max-w-full px-8">
         <h1 class="mt-16 text-4xl font-black text-ink dark:text-dark-foreground">{heading}</h1>
         <p class="mt-6 text-xl leading-relaxed">{intro}</p>
         {children}

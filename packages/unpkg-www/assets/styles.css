@@ -5,25 +5,26 @@
 @theme {
   --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
     "Noto Color Emoji";
-  /* Brand tokens, harmonized with UNPKG Shield's palette (teal accent,
-     ink navy, warm paper) while keeping UNPKG's own type and layout. */
-  --color-ink: #0e1a23;
-  --color-accent: #3a6b7a;
-  --color-accent-deep: #264a56;
-  --color-accent-soft: #e8f0f2;
-  --color-paper: #fbfaf7;
-  --color-paper-alt: #f4f1eb;
-  --color-hairline: #ede7dc;
-  --color-hairline-strong: #d9d2c5;
-  --color-dark-page: #0e1a23;
-  --color-dark-code: #081118;
-  --color-dark-panel: #16242f;
-  --color-dark-border: #223645;
-  --color-dark-border-strong: #33505f;
-  --color-dark-muted: rgb(255 255 255 / 52%);
-  --color-dark-secondary: rgb(255 255 255 / 70%);
-  --color-dark-foreground: #fff;
-  --color-dark-link: #9cc2cc;
+  /* Crisp neutral + cobalt blue palette (shared across www, app, and esm). */
+  --color-ink: #09090b;
+  --color-accent: #2563eb;
+  --color-accent-deep: #1d4ed8;
+  --color-accent-soft: #dbeafe;
+  --color-paper: #ffffff;
+  --color-paper-alt: #f4f4f5;
+  --color-hairline: #e4e4e7;
+  --color-hairline-strong: #d4d4d8;
+  --color-dark-page: #09090b;
+  --color-dark-code: #0f1014;
+  --color-dark-panel: #141417;
+  --color-dark-hover: #1c1c21;
+  --color-dark-border: #27272a;
+  --color-dark-border-strong: #3f3f46;
+  --color-dark-muted: #8b8b94;
+  --color-dark-secondary: #b8b8c0;
+  --color-dark-foreground: #fafafa;
+  --color-dark-link: #60a5fa;
+  --color-dark-selection: #1e3a5f;
 }
 
 :root {
@@ -72,4 +73,10 @@ section[id] {
 
 ::selection {
   background: var(--color-accent-soft);
+  color: var(--color-ink);
+}
+
+[data-theme="dark"] ::selection {
+  background: var(--color-dark-selection);
+  color: var(--color-dark-foreground);
 }
