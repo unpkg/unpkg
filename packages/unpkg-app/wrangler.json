@@ -7,6 +7,7 @@
   "name": "unpkg-app",
   "observability": { "enabled": true, "head_sampling_rate": 0.001 },
   "routes": [{ "pattern": "app.unpkg.com", "custom_domain": true }],
+  "kv_namespaces": [{ "binding": "SHIELD_RULES", "id": "3a1a277aa6f34659be126b05eab2f0a5" }],
   "vars": {
     "ASSETS_ORIGIN": "https://app.unpkg.com",
     "DEV": false,
@@ -34,6 +35,7 @@
       "name": "unpkg-app-staging",
       "observability": { "enabled": true },
       "routes": [{ "pattern": "app.unpkg.dev", "custom_domain": true }],
+      "kv_namespaces": [{ "binding": "SHIELD_RULES", "id": "52069581860c484da319cd507d17eaf3" }],
       "vars": {
         "ASSETS_ORIGIN": "https://app.unpkg.dev",
         "DEV": false,

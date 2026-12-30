@@ -6,6 +6,7 @@
   "name": "unpkg-esm",
   "observability": { "enabled": true, "head_sampling_rate": 0.001 },
   "routes": [{ "pattern": "esm.unpkg.com", "custom_domain": true }],
+  "kv_namespaces": [{ "binding": "SHIELD_RULES", "id": "3a1a277aa6f34659be126b05eab2f0a5" }],
   "vars": {
     "FILES_ORIGIN": "https://fly.unpkg.com",
     "MODE": "production",
@@ -30,6 +31,7 @@
       "observability": { "enabled": true },
       "workers_dev": true,
       "routes": [{ "pattern": "esm.unpkg.dev", "custom_domain": true }],
+      "kv_namespaces": [{ "binding": "SHIELD_RULES", "id": "52069581860c484da319cd507d17eaf3" }],
       "vars": {
         "FILES_ORIGIN": "https://fly.unpkg.dev",
         "MODE": "staging",

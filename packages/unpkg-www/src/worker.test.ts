@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 
 import type { Env, ShieldKV } from "./env.ts";
 import { __resetCacheGenerationsForTests } from "./cache-generations.ts";
-import { __resetShieldStateForTests } from "./shield.ts";
+import { __resetShieldStateForTests } from "unpkg-worker";
 import worker from "./worker.ts";
 
 const context = {

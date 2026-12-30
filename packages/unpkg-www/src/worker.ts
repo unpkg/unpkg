@@ -12,12 +12,7 @@ import { getCacheGeneration, setRequestCacheGeneration } from "./cache-generatio
 import type { Env } from "./env.ts";
 import { handleRequest } from "./request-handler.tsx";
 import { withUtf8Charset } from "./response.ts";
-import {
-  buildBlockResponse,
-  evaluateShieldRequest,
-  getShieldRules,
-  isPackagePath,
-} from "./shield.ts";
+import { applyShield, isPackagePath } from "unpkg-worker";
 
 // Audits a caches.default entry as it is served. This is the hot path, so
 // the body is never buffered here: it streams through a counter (and a
@@ -49,36 +44,18 @@ export default {
       let cache = caches.default as Cache;
       let url = new URL(request.url);
 
-      // Shield version pinning: fail-open enforcement before the cache
+      // Shield pinning/blocking: fail-open enforcement before the cache
       // lookup, so swapped requests benefit from the (usually warm)
-      // clean-version cache entry. Skipped entirely for non-package paths
-      // and when Shield is unconfigured. The whole block is guarded: Shield
-      // must never break a request, including via its own bugs — an API
-      // outage, a corrupt cache entry, or an unexpected exception all
-      // degrade to plain unpkg.
+      // clean-version cache entry and blocked versions are never served
+      // from cache. A global block also matches hostless requests (no
+      // Referer/Origin); feed/KV failures degrade to plain unpkg.
       let shielded = false;
-      if (isPackagePath(url.pathname)) {
-        try {
-          let shieldRules = await getShieldRules(env, context);
-          if (shieldRules) {
-            let decision = evaluateShieldRequest(url, request, shieldRules);
-            if (decision.type === "block") {
-              return buildBlockResponse(decision.pkg, decision.version);
-            }
-            if (decision.type === "rewrite") {
-              // Cast: workerd accepts a standard Request here at runtime; the
-              // CfProperties typing is only relevant to incoming requests.
-              request = new Request(new URL(decision.location, url.origin), request) as typeof request;
-              url = new URL(request.url);
-              // Only mark shielded once the rewrite has actually been applied,
-              // so a failure above degrades to serving the original request
-              // with its original headers.
-              shielded = true;
-            }
-          }
-        } catch (error) {
-          console.error("Shield enforcement failed (fail-open):", error);
-        }
+      {
+        let shield = await applyShield(request, env, context);
+        if (shield.blockResponse) return shield.blockResponse;
+        request = shield.request as typeof request;
+        url = shield.url;
+        shielded = shield.shielded;
       }
 
       // Cache generations (independent of Shield): if ops has evicted

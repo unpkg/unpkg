@@ -1,7 +1,8 @@
-import type { Env, ShieldKV } from "./env.ts";
 
 /**
- * Shield version pinning for unpkg-www.
+ * Shield version pinning/blocking, shared by every UNPKG serving surface
+ * (www, esm, app workers via the SHIELD_RULES KV binding; the files
+ * origin via the authenticated HTTPS edge-rules feed).
  *
  * This module is the TypeScript half of the Shield<->unpkg edge contract.
  * The Python half lives in the SBOM API's `app/services/edge_matching.py`.
@@ -11,27 +12,44 @@ import type { Env, ShieldKV } from "./env.ts";
  * fixtures AND both implementations):
  *
  * 1. Package names compare case-insensitively (lowercased on both sides).
- * 2. Versions match EXACTLY — no semver ranges at the edge. Range/tag URLs
- *    resolve to exact versions via short-lived redirects before the swap.
- *    (Deliberate: edge matching stays dumb and predictable. The API
- *    expands any ranges to exact `from` versions server-side.)
+ * 2. Versions match EXACTLY, or `from: ["*"]` matches every version of
+ *    the package — including versions published after the rule was
+ *    created (all-versions takedown; no server-side expansion or
+ *    re-expansion needed). No semver ranges at the edge. Range/tag URLs
+ *    resolve to exact versions via short-lived redirects before the swap,
+ *    except an all-versions rule also matches the tag token itself. An
+ *    empty/absent `from` matches NOTHING (explicit "*" is required, so a
+ *    malformed legacy rule can never widen into a package-wide block).
  * 3. Domains: exact match or parent-domain suffix match
  *    (`app.example.com` matches `example.com`, but `evilexample.com`
  *    does not). `"*"` matches everything, as does an absent `domains`
  *    list (forward-compatible with compact future feed shapes).
- * 4. `Referer` is primary; the `Origin` header is the fallback. Neither
- *    present -> no match (fail-open).
+ * 4. `Referer` is primary; the `Origin` header is the fallback. A GLOBAL
+ *    block (domains ["*"] or absent) matches with neither header present
+ *    — a takedown must not be evadable by omitting Referer. Every other
+ *    rule (domain-scoped pin/block, and global pin) still requires a
+ *    usable host: neither header -> no match for those (fail-open).
  * 5. Actions: `pin` (default when absent) rewrites to `to`; `block`
  *    serves a static 403 stub. Unknown actions are IGNORED (fail-open),
  *    so the feed can introduce new actions without breaking older
  *    workers. Unknown fields are likewise ignored.
- * 6. Precedence among rules covering the same package+version: the rule
- *    with the most specific domain match for the requesting host wins
- *    (a matching named domain beats `*`; a longer matching domain beats
- *    a shorter parent domain; a rule's specificity is its strongest
+ * 6. Precedence among rules covering the same package+version: a global
+ *    block beats everything (including a domain-specific pin — a
+ *    takedown has no per-domain escape hatch). Otherwise the rule with
+ *    the most specific domain match for the requesting host wins (a
+ *    matching named domain beats `*`; a longer matching domain beats a
+ *    shorter parent domain; a rule's specificity is its strongest
  *    matching domain). At equal specificity, `block` beats `pin`.
- *    Remaining ties keep feed order. Matchers apply precedence
- *    themselves, so decisions do not depend on publisher ordering.
+ *    Remaining ties keep feed order. A winning pin's target version is
+ *    re-checked: if any block covering this host (global blocks cover
+ *    every host) matches the target, the request is blocked instead of
+ *    rewritten. Matchers apply precedence themselves, so decisions do
+ *    not depend on publisher ordering.
+ * 7. The pathname is percent-decoded before matching, exactly as the
+ *    request handlers decode it before resolving/serving, so encoded
+ *    spellings (`/pkg%401.0.0/`, `/pkg@1.0.%30/`, `/%40scope%2Fpkg@…`)
+ *    cannot slip past the matcher. Undecodable pathnames fall back to
+ *    the raw spelling, mirroring the handlers.
  *
  * Failure philosophy (stated in both repos):
  *     The edge degrades to plain unpkg; the API degrades to human review.
@@ -51,8 +69,11 @@ import type { Env, ShieldKV } from "./env.ts";
  *   so an API deploy can never confuse an older worker.
  * - KV reads are gated to ~1/soft-TTL/isolate even when KV is failing,
  *   so an outage can never turn request rate into billed reads.
- * - The SBOM API publishes the ruleset to Workers KV; the worker reads
- *   it from the `SHIELD_RULES` binding and never contacts the API.
+ * - The SBOM API publishes the ruleset to Workers KV; workers read it
+ *   from the `SHIELD_RULES` binding (same namespace/key on www, esm and
+ *   app) and never contact the API. The files origin has no KV binding;
+ *   it polls the API's authenticated HTTPS feed instead (see
+ *   unpkg-files shield-origin) and enforces the same matcher.
  *   KV null reads as an empty ruleset (and is cached like any other
  *   result — null reads are billed), while a thrown or corrupt KV read
  *   is ignored: stale rules are kept and retried next TTL.
@@ -70,6 +91,16 @@ import type { Env, ShieldKV } from "./env.ts";
  * comes from feed-change logs plus CDN request logs, joined
  * data-platform-side.
  */
+
+/** Minimal structural surface of the SHIELD_RULES KVNamespace binding. */
+export interface ShieldKV {
+  get(key: string, type: "text"): Promise<string | null>;
+}
+
+/** Any worker env carrying the optional SHIELD_RULES KV binding. */
+export interface ShieldEnv {
+  SHIELD_RULES?: ShieldKV;
+}
 
 export type ShieldAction = "pin" | "block";
 
@@ -112,8 +143,19 @@ export interface ShieldDeps {
 }
 
 function defaultDeps(): ShieldDeps {
-  // @ts-expect-error - `caches.default` is missing in @cloudflare/workers-types
-  const cache = caches.default as Cache;
+  // `caches.default` is missing in @cloudflare/workers-types, and the
+  // whole Cache API is absent outside a worker (tests, origin). A
+  // miss-only stub keeps every caller fail-open instead of throwing.
+  const cache = (
+    typeof caches !== "undefined"
+      ? // @ts-expect-error - see above
+        (caches.default as Cache)
+      : ({
+          async match() { return undefined; },
+          async put() {},
+          async delete() { return false; },
+        } as unknown as Cache)
+  );
   return { cache };
 }
 
@@ -158,7 +200,7 @@ function adoptRefreshS(value: unknown): void {
   softTtlMs = softenTtl(value);
 }
 
-function scheduleRefresh(env: Env, context: ExecutionContext, deps: ShieldDeps): void {
+function scheduleRefresh(env: ShieldEnv, context: ExecutionContext, deps: ShieldDeps): void {
   // At most one KV read per soft TTL per isolate — including when KV is
   // failing. Without this gate, every request past a failed refresh would
   // trigger another attempt, so a KV outage would turn the fleet's request
@@ -227,7 +269,7 @@ export function buildRulesMap(rules: unknown): { map: ShieldRulesMap; hash: stri
 }
 
 export async function getShieldRules(
-  env: Env,
+  env: ShieldEnv,
   context: ExecutionContext,
   deps: ShieldDeps = defaultDeps()
 ): Promise<ShieldRulesMap | null> {
@@ -272,7 +314,7 @@ export async function getShieldRules(
   return null;
 }
 
-export async function refreshRules(env: Env, deps: ShieldDeps = defaultDeps()): Promise<void> {
+export async function refreshRules(env: ShieldEnv, deps: ShieldDeps = defaultDeps()): Promise<void> {
   // In-flight guard: concurrent refreshes collapse into one. This also
   // orders accepted reads (each completes after the previous accept),
   // which is what makes in-memory replacement unconditionally safe.
@@ -283,7 +325,7 @@ export async function refreshRules(env: Env, deps: ShieldDeps = defaultDeps()): 
   return refreshInFlight;
 }
 
-async function doRefresh(env: Env, deps: ShieldDeps): Promise<void> {
+async function doRefresh(env: ShieldEnv, deps: ShieldDeps): Promise<void> {
   try {
     // deps.kv is the test seam; production falls through to the binding.
     const kv = deps.kv ?? env.SHIELD_RULES;
@@ -370,9 +412,33 @@ async function acceptRulesPayload(data: unknown, deps: ShieldDeps): Promise<bool
 
 const PKG_VERSION_RE = /^\/((?:@[^/]+\/)?[^/@]+)@([^/]+)/;
 
+/**
+ * Percent-decode a pathname the same way the request handlers do
+ * (parsePackagePathname / parseEsmPackagePathname), so the matcher sees
+ * the package@version that will actually be resolved and served.
+ * Undecodable input falls back to the raw spelling, mirroring them.
+ */
+export function decodePathname(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return pathname;
+  }
+}
+
 /** Fast precheck so non-package paths (/, /_health, /run) skip Shield entirely. */
 export function isPackagePath(pathname: string): boolean {
-  return PKG_VERSION_RE.test(pathname);
+  return PKG_VERSION_RE.test(decodePathname(pathname));
+}
+
+/** True when the rule is global: domains ["*"] (absent domains parse to ["*"]). */
+export function isGlobalRule(rule: ShieldRule): boolean {
+  return rule.domains.has("*");
+}
+
+/** Exact version match, or `from: ["*"]` for every version (incl. future). */
+export function versionMatches(rule: ShieldRule, version: string): boolean {
+  return rule.from.has("*") || rule.from.has(version);
 }
 
 export function normalizeHost(value: string | null): string | null {
@@ -425,16 +491,16 @@ export function ruleSpecificity(rule: ShieldRule, host: string): number | null {
  * Match one request against the rules. Pin rules return the rewritten
  * path+search (only the version token changes; the package segment keeps
  * its original case). Block rules return the matched rule so the caller
- * can serve the static block stub. Among rules covering this host for
- * the same package+version, precedence (contract rule 6) picks the most
- * specific domain match, then block over pin, then feed order.
+ * can serve the static block stub. Precedence is contract rule 6
+ * (global block first; see the module header).
  */
 export function evaluateShieldRequest(
   url: URL,
   request: Request,
   rules: ShieldRulesMap
 ): ShieldDecision {
-  const match = url.pathname.match(PKG_VERSION_RE);
+  const pathname = decodePathname(url.pathname);
+  const match = pathname.match(PKG_VERSION_RE);
   if (!match) return { type: "none" };
 
   const rawPackage = match[1];
@@ -444,21 +510,32 @@ export function evaluateShieldRequest(
   if (!packageRules) return { type: "none" };
 
   const host = normalizeHost(request.headers.get("Referer")) ?? normalizeHost(request.headers.get("Origin"));
-  if (!host) return { type: "none" };
 
-  // Precedence (contract rule 6): most specific domain match wins; at
-  // equal specificity block beats pin; remaining ties keep feed order.
+  // Precedence (contract rule 6): global block first, then most specific
+  // domain match, then block over pin, then feed order. With no usable
+  // host only a global block can match (contract rule 4).
   let rule: ShieldRule | null = null;
-  let bestKey: [number, number, number] | null = null;
+  let bestKey: [number, number, number, number] | null = null;
   for (const [index, candidate] of packageRules.entries()) {
-    if (!candidate.from.has(version)) continue;
-    const specificity = ruleSpecificity(candidate, host);
+    if (!versionMatches(candidate, version)) continue;
+    // A pin never rewrites its own target version (matters for
+    // from: ["*"] pins, which would otherwise rewrite every request).
+    if (candidate.action === "pin" && candidate.to === version) continue;
+    const globalBlock = candidate.action === "block" && isGlobalRule(candidate);
+    const specificity = host ? ruleSpecificity(candidate, host) : globalBlock ? 0 : null;
     if (specificity == null) continue;
-    const key: [number, number, number] = [specificity, candidate.action === "block" ? 1 : 0, -index];
+    const key: [number, number, number, number] = [
+      globalBlock ? 1 : 0,
+      specificity,
+      candidate.action === "block" ? 1 : 0,
+      -index,
+    ];
     if (
       bestKey == null ||
       key[0] > bestKey[0] ||
-      (key[0] === bestKey[0] && (key[1] > bestKey[1] || (key[1] === bestKey[1] && key[2] > bestKey[2])))
+      (key[0] === bestKey[0] &&
+        (key[1] > bestKey[1] ||
+          (key[1] === bestKey[1] && (key[2] > bestKey[2] || (key[2] === bestKey[2] && key[3] > bestKey[3])))))
     ) {
       bestKey = key;
       rule = candidate;
@@ -470,13 +547,79 @@ export function evaluateShieldRequest(
     return { type: "block", rule, pkg: rawPackage.toLowerCase(), version };
   }
 
-  // match[0] is the `/pkg@version` prefix; splice in the safe version.
+  // Pin-target re-check (contract rule 6): never rewrite INTO a version
+  // that a block covering this host would stop. Global blocks cover
+  // every host, including a hostless request.
+  for (const candidate of packageRules) {
+    if (candidate.action !== "block") continue;
+    if (!versionMatches(candidate, rule.to)) continue;
+    if (isGlobalRule(candidate) || (host != null && ruleSpecificity(candidate, host) != null)) {
+      return { type: "block", rule: candidate, pkg: rawPackage.toLowerCase(), version };
+    }
+  }
+
+  // match[0] is the `/pkg@version` prefix of the DECODED pathname; splice
+  // in the safe version. The rewritten location is the decoded spelling,
+  // which the handlers resolve identically.
   const prefix = match[0].slice(0, -version.length) + rule.to;
   return {
     type: "rewrite",
-    location: prefix + url.pathname.slice(match[0].length) + url.search,
+    location: prefix + pathname.slice(match[0].length) + url.search,
     rule,
   };
+}
+
+export interface ShieldApplication {
+  /** Set when the request is blocked; return it as-is. */
+  blockResponse: Response | null;
+  /** The request to serve (rewritten when a pin fired). */
+  request: Request;
+  url: URL;
+  /** True when a pin rewrite was applied (serve the copy no-store). */
+  shielded: boolean;
+}
+
+/**
+ * Enforce Shield for one worker request, before any cache lookup.
+ * Fail-open by construction: unconfigured binding, cold rules cache, KV
+ * errors and unexpected exceptions all degrade to serving the original
+ * request — except that a matched global block still blocks hostless
+ * requests (that is matching, not failure handling).
+ *
+ * `stripLeadingStar` is for esm's `/*pkg@version` external-all spelling:
+ * the star is removed for matching and restored on a pin rewrite.
+ */
+export async function applyShield(
+  request: Request,
+  env: ShieldEnv,
+  context: ExecutionContext,
+  options: { stripLeadingStar?: boolean; deps?: ShieldDeps } = {}
+): Promise<ShieldApplication> {
+  const url = new URL(request.url);
+  const unchanged: ShieldApplication = { blockResponse: null, request, url, shielded: false };
+  const matchPathname =
+    options.stripLeadingStar && url.pathname.startsWith("/*")
+      ? "/" + url.pathname.slice(2)
+      : url.pathname;
+  if (!isPackagePath(matchPathname)) return unchanged;
+  try {
+    const rules = options.deps ? await getShieldRules(env, context, options.deps) : await getShieldRules(env, context);
+    if (!rules) return unchanged;
+    const matchUrl = matchPathname === url.pathname ? url : new URL(matchPathname + url.search, url.origin);
+    const decision = evaluateShieldRequest(matchUrl, request, rules);
+    if (decision.type === "block") {
+      return { ...unchanged, blockResponse: buildBlockResponse(decision.pkg, decision.version) };
+    }
+    if (decision.type === "rewrite") {
+      const location =
+        matchPathname === url.pathname ? decision.location : "/*" + decision.location.slice(1);
+      const rewritten = new Request(new URL(location, url.origin), request) as typeof request;
+      return { blockResponse: null, request: rewritten, url: new URL(rewritten.url), shielded: true };
+    }
+  } catch (error) {
+    console.error("Shield enforcement failed (fail-open):", error);
+  }
+  return unchanged;
 }
 
 /**

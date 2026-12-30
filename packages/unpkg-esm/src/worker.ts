@@ -7,6 +7,8 @@ import {
   wrapWithVerificationAudit,
 } from "unpkg-worker";
 
+import { applyShield } from "unpkg-worker";
+
 import type { Env } from "./env.ts";
 import { handleRequest } from "./request-handler.ts";
 
@@ -38,6 +40,15 @@ function auditCachedResponse(request: Request, response: Response): Response {
 export default {
   async fetch(request, env, context) {
     try {
+      // Shield before the cache lookup (same KV ruleset as www), so a
+      // blocked version is never served from the immutable cache and a
+      // pin rewrites to the clean version's cache entry. The `/*pkg`
+      // external-all spelling is matched without its star. Fail-open on
+      // feed/KV errors; a global block matches hostless requests.
+      let shield = await applyShield(request, env, context, { stripLeadingStar: true });
+      if (shield.blockResponse) return shield.blockResponse;
+      request = shield.request as typeof request;
+
       let url = new URL(request.url);
       let shouldUseCache =
         env.MODE !== "development" && env.MODE !== "test" && url.pathname !== "/" && url.pathname !== "/index.html";
@@ -67,6 +78,15 @@ export default {
         !bodyPendingVerification
       ) {
         context.waitUntil(cache.put(request, response.clone()).catch(() => {}));
+      }
+
+      if (shield.shielded) {
+        // The browser asked for the pinned-from URL and cannot see the
+        // internal rewrite; never let it store substitute bytes under
+        // that URL (esm responses are otherwise immutable for a year).
+        // The edge entry above stays under the rewritten URL.
+        response = new Response(response.body, response);
+        response.headers.set("Cache-Control", "no-store");
       }
 
       if (request.method === "HEAD") {

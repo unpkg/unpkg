@@ -5,6 +5,7 @@ import fixtures from "../test/fixtures/edge_match_conformance.json";
 import type { Env, ShieldKV } from "./env.ts";
 import {
   __ageShieldRulesForTests,
+  applyShield,
   __resetShieldStateForTests,
   buildBlockResponse,
   buildRulesMap,
@@ -13,7 +14,7 @@ import {
   isPackagePath,
   refreshRules,
   type ShieldDeps,
-} from "./shield.ts";
+} from "unpkg-worker";
 
 const env: Env = {
   APP_ORIGIN: "https://app.unpkg.com",
@@ -109,6 +110,10 @@ describe("isPackagePath fast precheck", () => {
     expect(isPackagePath("/_health")).toBe(false);
     expect(isPackagePath("/run")).toBe(false);
     expect(isPackagePath("/index.html")).toBe(false);
+    // Percent-encoded spellings decode before the precheck, matching
+    // what the handler will resolve and serve.
+    expect(isPackagePath("/chalk%405.0.1/index.js")).toBe(true);
+    expect(isPackagePath("/%40scope%2Fpkg@1.0.0/index.js")).toBe(true);
   });
 });
 
@@ -361,5 +366,79 @@ describe("KV edge cases", () => {
       await getShieldRules(shEnv, makeContext(captured), deps);
       expect(captured).toHaveLength(1);
     }
+  });
+});
+
+describe("applyShield (shared surface enforcement)", () => {
+  const blockRules = [
+    { action: "block", pkg: "evil-pkg", from: ["*"], domains: ["*"] },
+    { pkg: "chalk", from: ["5.0.1"], to: "5.0.0", domains: ["nytimes.com"] },
+  ];
+
+  async function primedEnv() {
+    const { cache } = makeCache();
+    const { kv } = makeKv([kvPayload(blockRules, 7)]);
+    const shEnv = withKv(env, kv);
+    const deps: ShieldDeps = { cache, kv };
+    await refreshRules(shEnv, deps);
+    return { shEnv, deps };
+  }
+
+  it("blocks a hostless request under a global all-versions block", async () => {
+    const { shEnv, deps } = await primedEnv();
+    const request = new Request("https://unpkg.com/evil-pkg@99.0.0/index.js");
+    const result = await applyShield(request, shEnv, makeContext([]), { deps });
+    expect(result.blockResponse?.status).toBe(403);
+    expect(result.shielded).toBe(false);
+  });
+
+  it("leaves a sibling package untouched", async () => {
+    const { shEnv, deps } = await primedEnv();
+    const request = new Request("https://unpkg.com/evil-pkg-2@99.0.0/index.js");
+    const result = await applyShield(request, shEnv, makeContext([]), { deps });
+    expect(result.blockResponse).toBeNull();
+    expect(result.request).toBe(request);
+  });
+
+  it("rewrites a domain pin and marks it shielded", async () => {
+    const { shEnv, deps } = await primedEnv();
+    const request = new Request("https://esm.unpkg.com/chalk@5.0.1/index.js", {
+      headers: { Referer: "https://nytimes.com/" },
+    });
+    const result = await applyShield(request, shEnv, makeContext([]), { deps });
+    expect(result.blockResponse).toBeNull();
+    expect(result.shielded).toBe(true);
+    expect(result.url.pathname).toBe("/chalk@5.0.0/index.js");
+  });
+
+  it("matches esm /*pkg spelling and restores the star on rewrite", async () => {
+    const { shEnv, deps } = await primedEnv();
+    const blocked = await applyShield(
+      new Request("https://esm.unpkg.com/*evil-pkg@1.0.0/index.js"),
+      shEnv, makeContext([]), { deps, stripLeadingStar: true }
+    );
+    expect(blocked.blockResponse?.status).toBe(403);
+    const pinned = await applyShield(
+      new Request("https://esm.unpkg.com/*chalk@5.0.1/index.js", {
+        headers: { Referer: "https://nytimes.com/" },
+      }),
+      shEnv, makeContext([]), { deps, stripLeadingStar: true }
+    );
+    expect(pinned.url.pathname).toBe("/*chalk@5.0.0/index.js");
+  });
+
+  it("fails open when KV is unconfigured or erroring", async () => {
+    const request = new Request("https://unpkg.com/evil-pkg@1.0.0/index.js");
+    const unconfigured = await applyShield(request, env, makeContext([]));
+    expect(unconfigured.blockResponse).toBeNull();
+    expect(unconfigured.request).toBe(request);
+
+    const { cache } = makeCache();
+    const { kv } = makeKv([new Error("kv down")]);
+    const erroring = await applyShield(request, withKv(env, kv), makeContext([]), {
+      deps: { cache, kv },
+    });
+    expect(erroring.blockResponse).toBeNull();
+    expect(erroring.request).toBe(request);
   });
 });

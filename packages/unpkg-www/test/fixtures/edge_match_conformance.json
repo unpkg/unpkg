@@ -1,5 +1,5 @@
 {
-  "_comment": "Executable Shield<->unpkg edge-match contract. Canonical copy: sbom/api/tests/fixtures/edge_match_conformance.json. Mirrored to unpkg packages/unpkg-www/test/fixtures/edge_match_conformance.json — keep in sync; both suites MUST pass every case. Fields: rules[] {action?, pkg, from[], to?, domains?, refs?}; path+search+referer+origin in; expect rewritten path+search, {block:true}, or null.",
+    "_comment": "Executable Shield<->unpkg edge-match contract. Canonical copy: sbom/api/tests/fixtures/edge_match_conformance.json. Mirrored to unpkg packages/unpkg-www/test/fixtures/edge_match_conformance.json — keep in sync; both suites MUST pass every case. Fields: rules[] {action?, pkg, from[] (exact versions, or [\"*\"] for all versions incl. future), to?, domains? ([\"*\"] or absent = global), refs?}; path+search+referer+origin in; expect rewritten path+search, {block:true}, or null. Global blocks match hostless and beat domain pins; paths are percent-decoded before matching.",
   "schema": 1,
   "cases": [
     {
@@ -147,7 +147,7 @@
       "expect": null
     },
     {
-      "name": "unparseable referer fails open",
+      "name": "unparseable referer: global pin still fails open",
       "rules": [{ "pkg": "chalk", "from": ["5.0.1"], "to": "5.0.0", "domains": ["*"] }],
       "path": "/chalk@5.0.1/index.js",
       "search": "",
@@ -276,7 +276,7 @@
       "expect": "/chalk@5.0.0/index.js"
     },
     {
-      "name": "overlapping rules: domain pin overrides global block",
+      "name": "overlapping rules: global block overrides domain pin",
       "rules": [
         { "action": "pin", "pkg": "chalk", "from": ["5.0.1"], "to": "5.0.0", "domains": ["nytimes.com"] },
         { "action": "block", "pkg": "chalk", "from": ["5.0.1"], "domains": ["*"] }
@@ -285,10 +285,10 @@
       "search": "",
       "referer": "https://nytimes.com/",
       "origin": null,
-      "expect": "/chalk@5.0.0/index.js"
+      "expect": { "block": true }
     },
     {
-      "name": "precedence: domain pin overrides global block regardless of order",
+      "name": "precedence: global block overrides domain pin regardless of order",
       "rules": [
         { "action": "block", "pkg": "chalk", "from": ["5.0.1"], "domains": ["*"] },
         { "action": "pin", "pkg": "chalk", "from": ["5.0.1"], "to": "5.0.0", "domains": ["nytimes.com"] }
@@ -297,7 +297,7 @@
       "search": "",
       "referer": "https://nytimes.com/",
       "origin": null,
-      "expect": "/chalk@5.0.0/index.js"
+      "expect": { "block": true }
     },
     {
       "name": "precedence: domain block overrides global pin regardless of order",
@@ -360,7 +360,7 @@
       "expect": "/chalk@4.0.0/index.js"
     },
     {
-      "name": "precedence: mixed domain list uses its strongest match for the host",
+      "name": "precedence: global block beats pin whose domain list also contains star",
       "rules": [
         { "action": "block", "pkg": "chalk", "from": ["5.0.1"], "domains": ["*"] },
         { "action": "pin", "pkg": "chalk", "from": ["5.0.1"], "to": "5.0.0", "domains": ["*", "nytimes.com"] }
@@ -369,10 +369,10 @@
       "search": "",
       "referer": "https://nytimes.com/",
       "origin": null,
-      "expect": "/chalk@5.0.0/index.js"
+      "expect": { "block": true }
     },
     {
-      "name": "precedence: named domain overrides absent-domains global rule",
+      "name": "precedence: absent-domains global block beats domain pin",
       "rules": [
         { "action": "block", "pkg": "chalk", "from": ["5.0.1"] },
         { "action": "pin", "pkg": "chalk", "from": ["5.0.1"], "to": "5.0.0", "domains": ["nytimes.com"] }
@@ -381,7 +381,7 @@
       "search": "",
       "referer": "https://nytimes.com/",
       "origin": null,
-      "expect": "/chalk@5.0.0/index.js"
+      "expect": { "block": true }
     },
     {
       "name": "precedence: exact tie keeps feed order (first target wins)",
@@ -420,7 +420,7 @@
       "expect": "/chalk@5.0.0/index.js"
     },
     {
-      "name": "precedence: applies via Origin fallback when Referer is absent",
+      "name": "precedence: global block beats domain pin via Origin fallback",
       "rules": [
         { "action": "block", "pkg": "chalk", "from": ["5.0.1"], "domains": ["*"] },
         { "action": "pin", "pkg": "chalk", "from": ["5.0.1"], "to": "5.0.0", "domains": ["nytimes.com"] }
@@ -429,7 +429,7 @@
       "search": "",
       "referer": null,
       "origin": "https://nytimes.com",
-      "expect": "/chalk@5.0.0/index.js"
+      "expect": { "block": true }
     },
     {
       "name": "precedence: empty domains list covers nothing",
@@ -532,6 +532,204 @@
       "referer": "https://nytimes.com/",
       "origin": null,
       "expect": { "block": true }
+    },
+    {
+      "name": "global block matches with no referer and no origin",
+      "rules": [{"action": "block", "pkg": "evil-pkg", "from": ["9.9.9"], "domains": ["*"]}],
+      "path": "/evil-pkg@9.9.9/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": { "block": true }
+    },
+    {
+      "name": "absent-domains block matches with no referer and no origin",
+      "rules": [{"action": "block", "pkg": "evil-pkg", "from": ["9.9.9"]}],
+      "path": "/evil-pkg@9.9.9/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": { "block": true }
+    },
+    {
+      "name": "domain-scoped block still requires a host",
+      "rules": [{"action": "block", "pkg": "evil-pkg", "from": ["9.9.9"], "domains": ["nytimes.com"]}],
+      "path": "/evil-pkg@9.9.9/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": null
+    },
+    {
+      "name": "global pin still requires a host",
+      "rules": [{"pkg": "chalk", "from": ["5.0.1"], "to": "5.0.0", "domains": ["*"]}],
+      "path": "/chalk@5.0.1/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": null
+    },
+    {
+      "name": "unparseable referer: global block still blocks",
+      "rules": [{"action": "block", "pkg": "evil-pkg", "from": ["9.9.9"], "domains": ["*"]}],
+      "path": "/evil-pkg@9.9.9/index.js",
+      "search": "",
+      "referer": "::::not a url",
+      "origin": null,
+      "expect": { "block": true }
+    },
+    {
+      "name": "all-versions global block matches a future version hostless",
+      "rules": [{"action": "block", "pkg": "evil-pkg", "from": ["*"], "domains": ["*"]}],
+      "path": "/evil-pkg@99.0.0/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": { "block": true }
+    },
+    {
+      "name": "all-versions global block matches a tag token hostless",
+      "rules": [{"action": "block", "pkg": "evil-pkg", "from": ["*"], "domains": ["*"]}],
+      "path": "/evil-pkg@latest/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": { "block": true }
+    },
+    {
+      "name": "all-versions block leaves sibling package untouched",
+      "rules": [{"action": "block", "pkg": "evil-pkg", "from": ["*"], "domains": ["*"]}],
+      "path": "/evil-pkg-2@99.0.0/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": null
+    },
+    {
+      "name": "all-versions block leaves scoped sibling untouched",
+      "rules": [{"action": "block", "pkg": "@scope/pkg", "from": ["*"], "domains": ["*"]}],
+      "path": "/@scope/pkg-extra@1.0.0/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": null
+    },
+    {
+      "name": "all-versions block leaves unscoped namesake untouched",
+      "rules": [{"action": "block", "pkg": "@scope/pkg", "from": ["*"], "domains": ["*"]}],
+      "path": "/pkg@1.0.0/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": null
+    },
+    {
+      "name": "all-versions domain block matches with referer",
+      "rules": [{"action": "block", "pkg": "evil-pkg", "from": ["*"], "domains": ["nytimes.com"]}],
+      "path": "/evil-pkg@99.0.0/index.js",
+      "search": "",
+      "referer": "https://nytimes.com/",
+      "origin": null,
+      "expect": { "block": true }
+    },
+    {
+      "name": "all-versions domain block still requires a host",
+      "rules": [{"action": "block", "pkg": "evil-pkg", "from": ["*"], "domains": ["nytimes.com"]}],
+      "path": "/evil-pkg@99.0.0/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": null
+    },
+    {
+      "name": "empty from matches nothing even for a global block",
+      "rules": [{"action": "block", "pkg": "evil-pkg", "from": [], "domains": ["*"]}],
+      "path": "/evil-pkg@9.9.9/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": null
+    },
+    {
+      "name": "all-versions pin rewrites any version with a host",
+      "rules": [{"pkg": "chalk", "from": ["*"], "to": "5.0.0", "domains": ["nytimes.com"]}],
+      "path": "/chalk@99.0.0/index.js",
+      "search": "",
+      "referer": "https://nytimes.com/",
+      "origin": null,
+      "expect": "/chalk@5.0.0/index.js"
+    },
+    {
+      "name": "all-versions pin does not rewrite its own target",
+      "rules": [{"pkg": "chalk", "from": ["*"], "to": "5.0.0", "domains": ["nytimes.com"]}],
+      "path": "/chalk@5.0.0/index.js",
+      "search": "",
+      "referer": "https://nytimes.com/",
+      "origin": null,
+      "expect": null
+    },
+    {
+      "name": "pin target globally blocked: block instead of rewrite",
+      "rules": [{"pkg": "chalk", "from": ["5.0.1"], "to": "5.0.0", "domains": ["nytimes.com"]}, {"action": "block", "pkg": "chalk", "from": ["5.0.0"], "domains": ["*"]}],
+      "path": "/chalk@5.0.1/index.js",
+      "search": "",
+      "referer": "https://nytimes.com/",
+      "origin": null,
+      "expect": { "block": true }
+    },
+    {
+      "name": "pin target domain-blocked for this host: block instead of rewrite",
+      "rules": [{"pkg": "chalk", "from": ["5.0.1"], "to": "5.0.0", "domains": ["nytimes.com"]}, {"action": "block", "pkg": "chalk", "from": ["5.0.0"], "domains": ["nytimes.com"]}],
+      "path": "/chalk@5.0.1/index.js",
+      "search": "",
+      "referer": "https://nytimes.com/",
+      "origin": null,
+      "expect": { "block": true }
+    },
+    {
+      "name": "pin target blocked only for another domain: rewrite stands",
+      "rules": [{"pkg": "chalk", "from": ["5.0.1"], "to": "5.0.0", "domains": ["nytimes.com"]}, {"action": "block", "pkg": "chalk", "from": ["5.0.0"], "domains": ["cnn.com"]}],
+      "path": "/chalk@5.0.1/index.js",
+      "search": "",
+      "referer": "https://nytimes.com/",
+      "origin": null,
+      "expect": "/chalk@5.0.0/index.js"
+    },
+    {
+      "name": "percent-encoded at-sign cannot bypass global block",
+      "rules": [{"action": "block", "pkg": "evil-pkg", "from": ["9.9.9"], "domains": ["*"]}],
+      "path": "/evil-pkg%409.9.9/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": { "block": true }
+    },
+    {
+      "name": "percent-encoded version digit cannot bypass global block",
+      "rules": [{"action": "block", "pkg": "evil-pkg", "from": ["9.9.9"], "domains": ["*"]}],
+      "path": "/evil-pkg@9.9.%39/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": { "block": true }
+    },
+    {
+      "name": "percent-encoded scope cannot bypass global block",
+      "rules": [{"action": "block", "pkg": "@scope/pkg", "from": ["1.0.0"], "domains": ["*"]}],
+      "path": "/%40scope%2Fpkg@1.0.0/index.js",
+      "search": "",
+      "referer": null,
+      "origin": null,
+      "expect": { "block": true }
+    },
+    {
+      "name": "percent-encoded pin path rewrites to the decoded spelling",
+      "rules": [{"pkg": "chalk", "from": ["5.0.1"], "to": "5.0.0", "domains": ["nytimes.com"]}],
+      "path": "/chalk%405.0.1/index.js",
+      "search": "",
+      "referer": "https://nytimes.com/",
+      "origin": null,
+      "expect": "/chalk@5.0.0/index.js"
     }
   ]
 }

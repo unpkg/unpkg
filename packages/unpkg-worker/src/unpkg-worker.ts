@@ -38,3 +38,32 @@ export { getEsmPackageSubpath, normalizeEsmRequestUrl, normalizeSearchParams, pa
 
 export type { InlineRunnerOptions } from "./lib/inline-runner.ts";
 export { createInlineRunner } from "./lib/inline-runner.ts";
+
+export type {
+  ShieldAction,
+  ShieldApplication,
+  ShieldDecision,
+  ShieldDeps,
+  ShieldEnv,
+  ShieldKV,
+  ShieldRule,
+  ShieldRulesMap,
+} from "./lib/shield.ts";
+export {
+  __ageShieldRulesForTests,
+  __resetShieldStateForTests,
+  applyShield,
+  buildBlockResponse,
+  buildRulesMap,
+  decodePathname,
+  domainMatches,
+  domainSpecificity,
+  evaluateShieldRequest,
+  getShieldRules,
+  isGlobalRule,
+  isPackagePath,
+  normalizeHost,
+  refreshRules,
+  ruleSpecificity,
+  versionMatches,
+} from "./lib/shield.ts";

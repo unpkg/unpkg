@@ -21,6 +21,7 @@ import {
   TarballFetchTimeoutError,
 } from "./npm-files.ts";
 import { logRequest } from "./request-logging.ts";
+import { shieldOriginChecker } from "./shield-origin.ts";
 
 const publicNpmRegistry = "https://registry.npmjs.org";
 
@@ -106,6 +107,20 @@ async function handleRequest_(request: Request): Promise<Response> {
 
   if (url.pathname === "/_health") {
     return new Response("OK");
+  }
+
+  // Shield before serving any package bytes/build/list: the origin is
+  // public, so worker-side enforcement alone would leave a direct
+  // bypass. Global blocks match hostless requests here too. Fail-open
+  // when unconfigured or the rules feed is unreachable (see
+  // shield-origin.ts); a pin rewrites the request to the clean version.
+  if (request.method === "GET" || request.method === "HEAD") {
+    let shield = await shieldOriginChecker.check(request);
+    if (shield instanceof Response) return shield;
+    if (shield instanceof Request) {
+      request = shield;
+      url = new URL(request.url);
+    }
   }
   if (url.pathname === "/favicon.ico") {
     return notFound();
