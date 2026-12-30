@@ -683,3 +683,190 @@ describe("worker", () => {
     expect(await response.text()).toBe("hello");
   });
 });
+
+describe("worker global package-version block", () => {
+  // Seeds the edge cache with a servable entry and counts package
+  // lookups, so a block that ran after cache.match (or not at all)
+  // would serve it, and a request the block must not touch is visibly
+  // served from cache. Shield-internal lookups still answer with rules.
+  function seedCache(rules: unknown[] = []): { packageMatchCalls: () => number } {
+    let packageMatchCalls = 0;
+    globalThis.caches = {
+      default: {
+        async match(request: Request) {
+          if (request.url.includes("shield-internal")) {
+            return shieldRulesResponse(rules).clone();
+          }
+          packageMatchCalls++;
+          return new Response("blocked-body", {
+            headers: {
+              "Cache-Control": "public, max-age=31536000",
+              "Content-Length": "12",
+              "Content-Type": "text/javascript",
+            },
+          });
+        },
+        async put() {},
+      },
+    } as unknown as CacheStorage;
+    globalThis.fetch = (async () => {
+      throw new Error("A blocked or cached request must not fetch from the origin");
+    }) as unknown as typeof fetch;
+    return { packageMatchCalls: () => packageMatchCalls };
+  }
+
+  it.each([
+    // No Referer: Shield would fail open here; the global block must not.
+    "https://unpkg.com/@tty-pt/mm@1.0.0/index.js",
+    "https://unpkg.com/@tty-pt/pi-mm@0.8.0",
+    "https://unpkg.com/@tty-pt/auren@1.5.2/index.js",
+    // ?meta on a listed exact version is still blocked.
+    "https://unpkg.com/@tty-pt/mm@1.0.0?meta",
+    "https://unpkg.com/@tty-pt/pi-mm@0.8.0?meta",
+    // Legacy browse URLs name the package after the prefix.
+    "https://unpkg.com/browse/@tty-pt/mm@1.0.0/index.js",
+    "https://unpkg.com/browse/@tty-pt/auren@1.5.2",
+    // Case and percent-encoded variants of a listed exact version.
+    "https://unpkg.com/@TTY-PT/MM@1.0.0/index.js",
+    "https://unpkg.com/%40tty-pt%2Fmm@1.0.0/index.js",
+  ])("blocks %s before the seeded cache is consulted", async (url) => {
+    let seeded = seedCache();
+
+    let response = await worker.fetch(workerRequest(url), shieldEnv, context);
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(await response.text()).not.toContain("blocked-body");
+    expect(seeded.packageMatchCalls()).toBe(0);
+  });
+
+  it("cannot be overridden by a Shield pin", async () => {
+    const rules = [{ pkg: "@tty-pt/mm", from: ["1.0.0"], to: "1.0.1", domains: ["*"] }];
+    const gets: string[] = [];
+    const kv: ShieldKV = {
+      async get(key: string, type: "text") {
+        gets.push(`${key}:${type}`);
+        return JSON.stringify({ schema: 1, v: 9, rules });
+      },
+    };
+    let seeded = seedCache(rules);
+
+    let response = await worker.fetch(
+      workerRequest("https://unpkg.com/@tty-pt/mm@1.0.0/index.js", {
+        headers: { Referer: "https://customer.test/" },
+      }),
+      { ...shieldEnv, SHIELD_RULES: kv },
+      context
+    );
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.text()).toContain("@tty-pt/mm@1.0.0");
+    // The block runs before Shield entirely: no rules read, no pin
+    // rewrite, no package cache lookup.
+    expect(gets).toEqual([]);
+    expect(seeded.packageMatchCalls()).toBe(0);
+  });
+
+  it.each([
+    // Other versions of the same packages.
+    "https://unpkg.com/@tty-pt/mm@1.0.1/index.js",
+    "https://unpkg.com/@tty-pt/pi-mm@0.8.1/index.js",
+    "https://unpkg.com/@tty-pt/auren@1.5.3/index.js",
+    // Sibling package under the same scope.
+    "https://unpkg.com/@tty-pt/other@1.0.0/index.js",
+    // Near-miss name.
+    "https://unpkg.com/@tty-pt/mm2@1.0.0/index.js",
+    // Control package.
+    "https://unpkg.com/react@18.2.0/index.js",
+  ])("does not block %s", async (url) => {
+    let seeded = seedCache();
+
+    let response = await worker.fetch(workerRequest(url), shieldEnv, capturingContext);
+    await Promise.all(capturingContext.waited.splice(0));
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("blocked-body");
+    expect(seeded.packageMatchCalls()).toBe(1);
+  });
+
+  it.each([
+    "https://unpkg.com/@tty-pt/mm",
+    "https://unpkg.com/@tty-pt/mm@latest/index.js",
+    "https://unpkg.com/@tty-pt/mm@^1.0.0/index.js",
+    "https://unpkg.com/@tty-pt/mm@v1.0.0/index.js",
+  ])("redirects %s to the exact version, where the block applies", async (url) => {
+    // Bare/tag/range/non-canonical paths are not blocked directly:
+    // they resolve by redirect to the exact-version URL, and the
+    // follow-up request to that URL is blocked.
+    globalThis.caches = {
+      default: {
+        async match(request: Request) {
+          if (request.url.includes("shield-internal")) {
+            return shieldRulesResponse([]).clone();
+          }
+          return undefined;
+        },
+        async put() {},
+      },
+      async open() {
+        return {
+          async match() {
+            return null;
+          },
+          async put() {},
+          async delete() {
+            return true;
+          },
+        };
+      },
+    } as unknown as CacheStorage;
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      let request = input instanceof Request ? input : new Request(input, init);
+      if (request.url === "https://registry.npmjs.org/@tty-pt/mm") {
+        return Response.json({
+          name: "@tty-pt/mm",
+          "dist-tags": { latest: "1.0.0" },
+          versions: {
+            "1.0.0": { name: "@tty-pt/mm", version: "1.0.0", main: "index.js" },
+          },
+          time: { "1.0.0": "2024-01-01T00:00:00.000Z" },
+        });
+      }
+      throw new Error(`Unexpected URL: ${request.url}`);
+    }) as unknown as typeof fetch;
+
+    const waited: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil(promise: Promise<unknown>) {
+        waited.push(promise);
+      },
+    } as unknown as ExecutionContext;
+    const env = {
+      ...shieldEnv,
+      APP_ORIGIN: "https://app.unpkg.com",
+      ASSETS_ORIGIN: "https://unpkg.com",
+      DEV: false,
+      ESM_ORIGIN: "https://esm.unpkg.com",
+      FILES_ORIGIN: "https://files.test",
+      MODE: "test",
+      ORIGIN: "https://unpkg.com",
+    } as Env;
+
+    let redirect = await worker.fetch(workerRequest(url), env, ctx);
+    await Promise.all(waited);
+
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get("Location")).toContain("/@tty-pt/mm@1.0.0/");
+
+    let blocked = await worker.fetch(
+      workerRequest("https://unpkg.com/@tty-pt/mm@1.0.0/index.js"),
+      env,
+      ctx
+    );
+    expect(blocked.status).toBe(403);
+    expect(await blocked.text()).toContain("@tty-pt/mm@1.0.0");
+  });
+});

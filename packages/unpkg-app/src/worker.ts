@@ -1,14 +1,25 @@
-import { isCacheableResponse } from "unpkg-worker";
+import { blockedPackageVersionForPathname, buildGlobalBlockResponse, isCacheableResponse } from "unpkg-worker";
 
 import type { Env } from "./env.ts";
 import { handleRequest } from "./request-handler.tsx";
 
-// @ts-expect-error - `caches.default` is missing in @cloudflare/workers-types
-const cache = caches.default as Cache;
-
 export default {
   async fetch(request, env, context) {
     try {
+      // Global package-version block: exact name@version only, all
+      // referers, before any cache lookup so entries cached before
+      // the block existed stay unreachable. Bare/tag/range paths do
+      // not match here; they redirect to an exact-version URL, where
+      // this check applies.
+      let blockedPackageVersion = blockedPackageVersionForPathname(new URL(request.url).pathname);
+      if (blockedPackageVersion) {
+        return buildGlobalBlockResponse(blockedPackageVersion, request.method);
+      }
+
+      // Read per request (as unpkg-www does) rather than at module load,
+      // so tests can seed caches.default before dispatching.
+      // @ts-expect-error - `caches.default` is missing in @cloudflare/workers-types
+      let cache = caches.default as Cache;
       let response = await cache.match(request);
 
       if (!response) {

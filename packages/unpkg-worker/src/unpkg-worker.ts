@@ -30,6 +30,11 @@ export { resolvePackageExport, resolvePackageExportResult } from "./lib/pkg-expo
 export { rewriteImports } from "./lib/pkg-imports.ts";
 
 export { parsePackagePathname } from "./lib/pkg-pathname.ts";
+export {
+  GLOBAL_BLOCKED_PACKAGE_VERSIONS,
+  blockedPackageVersionForPathname,
+  buildGlobalBlockResponse,
+} from "./lib/global-block.ts";
 
 export { resolvePackageVersion } from "./lib/pkg-version.ts";
 

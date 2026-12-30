@@ -42,6 +42,10 @@ describe("handleRequest", () => {
           return fileResponse(packageTarballs.preact["10.26.4"]);
         case "https://registry.npmjs.org/react/-/react-18.2.0.tgz":
           return fileResponse(packageTarballs.react["18.2.0"]);
+        case "https://registry.npmjs.org/@tty-pt/mm/-/mm-1.0.1.tgz":
+        case "https://registry.npmjs.org/@tty-pt/other/-/other-1.0.0.tgz":
+        case "https://registry.npmjs.org/@tty-pt/mm2/-/mm2-1.0.0.tgz":
+          return new Response("Not Found", { status: 404 });
         case "https://registry.npmjs.org/missing-package/-/missing-package-0.0.0.tgz":
           return new Response("Not Found", { status: 404 });
         case "https://registry.npmjs.org/timeout-package/-/timeout-package-0.0.0.tgz":
@@ -340,6 +344,105 @@ describe("handleRequest", () => {
       expect(response.status).toBe(200);
       expect(response.headers.get("Content-Type")).toBe("application/javascript; charset=utf-8");
       expect(await response.text()).toContain('from "react/jsx-runtime";');
+    });
+  });
+
+  describe("global package-version block", () => {
+    it.each([
+      "https://files.unpkg.com/file/@tty-pt/mm@1.0.0/index.js",
+      "https://files.unpkg.com/list/@tty-pt/pi-mm@0.8.0",
+      "https://files.unpkg.com/build/@tty-pt/auren@1.5.2/index.js?target=es2022",
+      // Case and percent-encoded variants of a listed exact version.
+      "https://files.unpkg.com/file/@TTY-PT/MM@1.0.0/index.js",
+      "https://files.unpkg.com/list/%40tty-pt%2Fpi-mm@0.8.0",
+    ])("blocks %s without fetching the tarball", async (url) => {
+      // The fetch mock throws on any registry URL, so reaching the
+      // tarball path would surface as a 500, not this 403.
+      let response = await dispatchFetch(url);
+
+      expect(response.status).toBe(403);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+      expect(await response.text()).toContain("is not served by UNPKG");
+    });
+
+    it("blocks HEAD with no body", async () => {
+      let response = await dispatchFetch("https://files.unpkg.com/file/@tty-pt/mm@1.0.0/index.js", {
+        method: "HEAD",
+      });
+
+      expect(response.status).toBe(403);
+      expect(await response.text()).toBe("");
+    });
+
+    it.each([
+      // Other version of the same package: reaches the registry
+      // (mocked 404), so it is a plain not-found, not a block.
+      "https://files.unpkg.com/file/@tty-pt/mm@1.0.1/index.js",
+      // Sibling package under the same scope.
+      "https://files.unpkg.com/file/@tty-pt/other@1.0.0/index.js",
+      // Near-miss name.
+      "https://files.unpkg.com/file/@tty-pt/mm2@1.0.0/index.js",
+      // Bare and range paths are not blocked either; this origin
+      // 404s non-exact versions instead of resolving them.
+      "https://files.unpkg.com/file/@tty-pt/mm/index.js",
+      "https://files.unpkg.com/file/@tty-pt/mm@^1.0.0/index.js",
+    ])("does not block %s", async (url) => {
+      let response = await dispatchFetch(url);
+
+      expect(response.status).toBe(404);
+    });
+
+    it("does not block a control package", async () => {
+      let response = await dispatchFetch("https://files.unpkg.com/file/react@18.2.0/package.json");
+
+      expect(response.status).toBe(200);
+    });
+
+    it("exempts /_health", async () => {
+      let response = await dispatchFetch("https://files.unpkg.com/_health");
+
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe("OK");
+    });
+
+    it("exempts /_purge so blocked entries can still be evicted", async () => {
+      let previous = process.env.UNPKG_PURGE_TOKEN;
+      process.env.UNPKG_PURGE_TOKEN = "test-token";
+      try {
+        let response = await dispatchFetch("https://files.unpkg.com/_purge", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer test-token",
+          },
+          body: JSON.stringify({ packageName: "@tty-pt/mm", version: "1.0.0" }),
+        });
+
+        expect(response.status).toBe(200);
+        let payload = (await response.json()) as { package: string; version: string };
+        expect(payload.package).toBe("@tty-pt/mm");
+        expect(payload.version).toBe("1.0.0");
+      } finally {
+        if (previous === undefined) {
+          delete process.env.UNPKG_PURGE_TOKEN;
+        } else {
+          process.env.UNPKG_PURGE_TOKEN = previous;
+        }
+      }
+    });
+
+    it("exempts /transform, which never fetches a package", async () => {
+      let response = await dispatchFetch("https://files.unpkg.com/transform?target=es2022&external=*", {
+        method: "POST",
+        body: JSON.stringify({
+          filename: "/inline.ts",
+          source: 'import mm from "@tty-pt/mm"; export default mm;',
+        }),
+      });
+
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain('from "@tty-pt/mm"');
     });
   });
 });

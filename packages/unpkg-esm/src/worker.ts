@@ -1,5 +1,7 @@
 import {
   BODY_VERIFICATION_HEADER,
+  blockedPackageVersionForPathname,
+  buildGlobalBlockResponse,
   getContentLength,
   isCacheableResponse,
   parseContentDigest,
@@ -10,15 +12,12 @@ import {
 import type { Env } from "./env.ts";
 import { handleRequest } from "./request-handler.ts";
 
-// @ts-expect-error - `caches.default` is missing in @cloudflare/workers-types
-const cache = caches.default as Cache;
-
 // Audits a cached entry as it is served, mirroring the public worker:
 // the body streams through a counter (and a digest stream where
 // available), and a mismatch errors the response and evicts the entry.
 // Entries whose stored headers carry neither Content-Length nor
 // Content-Digest cannot be checked and are served as before.
-function auditCachedResponse(request: Request, response: Response): Response {
+function auditCachedResponse(cache: Cache, request: Request, response: Response): Response {
   let length = getContentLength(response.headers);
   let digest = parseContentDigest(response.headers);
 
@@ -39,13 +38,29 @@ export default {
   async fetch(request, env, context) {
     try {
       let url = new URL(request.url);
+
+      // Global package-version block: exact name@version only, all
+      // referers, before any cache lookup so entries cached before
+      // the block existed stay unreachable. Bare/tag/range paths do
+      // not match here; they redirect to an exact-version URL, where
+      // this check applies. blockedPackageVersionForPathname also
+      // covers the /*pkg all-dependencies-external form.
+      let blockedPackageVersion = blockedPackageVersionForPathname(url.pathname);
+      if (blockedPackageVersion) {
+        return buildGlobalBlockResponse(blockedPackageVersion, request.method);
+      }
+
+      // Read per request (as unpkg-www does) rather than at module load,
+      // so tests can seed caches.default before dispatching.
+      // @ts-expect-error - `caches.default` is missing in @cloudflare/workers-types
+      let cache = caches.default as Cache;
       let shouldUseCache =
         env.MODE !== "development" && env.MODE !== "test" && url.pathname !== "/" && url.pathname !== "/index.html";
       let response = shouldUseCache ? await cache.match(request) : undefined;
       let cacheMiss = response == null;
 
       if (response) {
-        response = auditCachedResponse(request, response);
+        response = auditCachedResponse(cache, request, response);
       }
 
       if (!response) {

@@ -1,5 +1,7 @@
 import {
   BODY_VERIFICATION_HEADER,
+  blockedPackageVersionForPathname,
+  buildGlobalBlockResponse,
   getContentLength,
   isCacheableResponse,
   parseContentDigest,
@@ -45,9 +47,25 @@ function auditCachedResponse(cache: Cache, request: Request, response: Response)
 export default {
   async fetch(request, env, context) {
     try {
+      let url = new URL(request.url);
+
+      // Global package-version block: exact name@version only, all
+      // referers. Checked before Shield (a Shield pin must not rewrite
+      // a blocked request into a served one) and before any cache
+      // lookup (entries cached before the block existed stay
+      // unreachable). Bare/tag/range paths do not match here; they
+      // redirect to an exact-version URL, where this check applies.
+      // Legacy /browse/* URLs name the package after the prefix,
+      // mirroring the request handler's redirect.
+      let blockedPackageVersion = blockedPackageVersionForPathname(
+        url.pathname.startsWith("/browse/") ? url.pathname.slice(7) : url.pathname
+      );
+      if (blockedPackageVersion) {
+        return buildGlobalBlockResponse(blockedPackageVersion, request.method);
+      }
+
       // @ts-expect-error - `caches.default` is missing in @cloudflare/workers-types
       let cache = caches.default as Cache;
-      let url = new URL(request.url);
 
       // Shield version pinning: fail-open enforcement before the cache
       // lookup, so swapped requests benefit from the (usually warm)

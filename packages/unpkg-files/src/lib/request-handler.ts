@@ -1,5 +1,9 @@
 import * as semver from "semver";
-import type { PackageFileListing } from "unpkg-worker";
+import {
+  blockedPackageVersionForPathname,
+  buildGlobalBlockResponse,
+  type PackageFileListing,
+} from "unpkg-worker";
 
 import { env } from "./env.ts";
 import {
@@ -48,6 +52,26 @@ export async function handleRequest(request: Request): Promise<Response> {
 async function handleRequest_(request: Request): Promise<Response> {
   let url = new URL(request.url);
   let isInlineTransformRequest = url.pathname === "/transform" && request.method === "POST";
+
+  // Global package-version block for the origin package routes,
+  // before any tarball or cache work: exact name@version only, all
+  // referers, so a direct origin request cannot bypass the workers'
+  // block. Other versions, bare/tag/range paths (which this origin
+  // 404s rather than resolving), and sibling packages are unaffected.
+  // /_health, /_purge, and /transform are not package routes and stay
+  // exempt — purge in particular must still evict blocked entries.
+  // The prefix slicing mirrors the routing below exactly.
+  let packagePathname = url.pathname.startsWith("/build")
+    ? url.pathname.slice(6)
+    : url.pathname.startsWith("/file") || url.pathname.startsWith("/list")
+      ? url.pathname.slice(5)
+      : null;
+  if (packagePathname != null) {
+    let blockedPackageVersion = blockedPackageVersionForPathname(packagePathname);
+    if (blockedPackageVersion) {
+      return buildGlobalBlockResponse(blockedPackageVersion, request.method);
+    }
+  }
 
   // Operator cache purge: evict one exact package@version from
   // every origin cache tier on this machine. Token-gated because
