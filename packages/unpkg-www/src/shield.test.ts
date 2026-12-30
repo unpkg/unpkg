@@ -5,6 +5,7 @@ import fixtures from "../test/fixtures/edge_match_conformance.json";
 import type { Env, ShieldKV } from "./env.ts";
 import {
   __ageShieldRulesForTests,
+  applyShield,
   __resetShieldStateForTests,
   buildBlockResponse,
   buildRulesMap,
@@ -12,8 +13,9 @@ import {
   getShieldRules,
   isPackagePath,
   refreshRules,
+  rewriteKeepsPackage,
   type ShieldDeps,
-} from "./shield.ts";
+} from "unpkg-worker";
 
 const env: Env = {
   APP_ORIGIN: "https://app.unpkg.com",
@@ -109,16 +111,20 @@ describe("isPackagePath fast precheck", () => {
     expect(isPackagePath("/_health")).toBe(false);
     expect(isPackagePath("/run")).toBe(false);
     expect(isPackagePath("/index.html")).toBe(false);
+    // Percent-encoded spellings decode before the precheck, matching
+    // what the handler will resolve and serve.
+    expect(isPackagePath("/chalk%405.0.1/index.js")).toBe(true);
+    expect(isPackagePath("/%40scope%2Fpkg@1.0.0/index.js")).toBe(true);
   });
 });
 
 describe("rule refs", () => {
   it("carries refs from rule to decision for tooling attribution", () => {
     const { map } = buildRulesMap([
-      { pkg: "chalk", from: ["5.0.1"], to: "5.0.0", domains: ["nytimes.com"], refs: ["rem-1", "rem-2"] },
+      { pkg: "chalk", from: ["5.0.1"], to: "5.0.0", domains: ["example.com"], refs: ["rem-1", "rem-2"] },
     ]);
     const url = new URL("/chalk@5.0.1/index.js", "https://unpkg.com");
-    const request = new Request(url, { headers: { Referer: "https://nytimes.com/" } });
+    const request = new Request(url, { headers: { Referer: "https://example.com/" } });
     const decision = evaluateShieldRequest(url, request, map);
     expect(decision.type).toBe("rewrite");
     if (decision.type === "rewrite") expect(decision.rule.refs).toEqual(["rem-1", "rem-2"]);
@@ -136,7 +142,7 @@ describe("block stub", () => {
 });
 
 describe("rules fetching and caching", () => {
-  const rules = [{ pkg: "chalk", from: ["5.0.1"], to: "5.0.0", domains: ["nytimes.com"] }];
+  const rules = [{ pkg: "chalk", from: ["5.0.1"], to: "5.0.0", domains: ["example.com"] }];
 
   it("returns null without the KV binding and never reads", async () => {
     const { cache } = makeCache();
@@ -265,7 +271,7 @@ describe("rules fetching and caching", () => {
 });
 
 describe("KV edge cases", () => {
-  const rules = [{ pkg: "chalk", from: ["5.0.1"], to: "5.0.0", domains: ["nytimes.com"] }];
+  const rules = [{ pkg: "chalk", from: ["5.0.1"], to: "5.0.0", domains: ["example.com"] }];
 
   it("KV null reads as an empty ruleset and does not re-read within the TTL", async () => {
     const { cache } = makeCache();
@@ -361,5 +367,148 @@ describe("KV edge cases", () => {
       await getShieldRules(shEnv, makeContext(captured), deps);
       expect(captured).toHaveLength(1);
     }
+  });
+});
+
+describe("applyShield (shared surface enforcement)", () => {
+  const blockRules = [
+    { action: "block", pkg: "evil-pkg", from: ["*"], domains: ["*"] },
+    { pkg: "chalk", from: ["5.0.1"], to: "5.0.0", domains: ["example.com"] },
+  ];
+
+  async function primedEnv() {
+    const { cache } = makeCache();
+    const { kv } = makeKv([kvPayload(blockRules, 7)]);
+    const shEnv = withKv(env, kv);
+    const deps: ShieldDeps = { cache, kv };
+    await refreshRules(shEnv, deps);
+    return { shEnv, deps };
+  }
+
+  it("blocks a hostless request under a global all-versions block", async () => {
+    const { shEnv, deps } = await primedEnv();
+    const request = new Request("https://unpkg.com/evil-pkg@99.0.0/index.js");
+    const result = await applyShield(request, shEnv, makeContext([]), { deps });
+    expect(result.blockResponse?.status).toBe(403);
+    expect(result.shielded).toBe(false);
+  });
+
+  it("leaves a sibling package untouched", async () => {
+    const { shEnv, deps } = await primedEnv();
+    const request = new Request("https://unpkg.com/evil-pkg-2@99.0.0/index.js");
+    const result = await applyShield(request, shEnv, makeContext([]), { deps });
+    expect(result.blockResponse).toBeNull();
+    expect(result.request).toBe(request);
+  });
+
+  it("rewrites a domain pin and marks it shielded", async () => {
+    const { shEnv, deps } = await primedEnv();
+    const request = new Request("https://esm.unpkg.com/chalk@5.0.1/index.js", {
+      headers: { Referer: "https://example.com/" },
+    });
+    const result = await applyShield(request, shEnv, makeContext([]), { deps });
+    expect(result.blockResponse).toBeNull();
+    expect(result.shielded).toBe(true);
+    expect(result.url.pathname).toBe("/chalk@5.0.0/index.js");
+  });
+
+  it("matches esm /*pkg spelling and restores the star on rewrite", async () => {
+    const { shEnv, deps } = await primedEnv();
+    const blocked = await applyShield(
+      new Request("https://esm.unpkg.com/*evil-pkg@1.0.0/index.js"),
+      shEnv, makeContext([]), { deps, stripLeadingStar: true }
+    );
+    expect(blocked.blockResponse?.status).toBe(403);
+    const pinned = await applyShield(
+      new Request("https://esm.unpkg.com/*chalk@5.0.1/index.js", {
+        headers: { Referer: "https://example.com/" },
+      }),
+      shEnv, makeContext([]), { deps, stripLeadingStar: true }
+    );
+    expect(pinned.url.pathname).toBe("/*chalk@5.0.0/index.js");
+  });
+
+  it("fails open when KV is unconfigured or erroring", async () => {
+    const request = new Request("https://unpkg.com/evil-pkg@1.0.0/index.js");
+    const unconfigured = await applyShield(request, env, makeContext([]));
+    expect(unconfigured.blockResponse).toBeNull();
+    expect(unconfigured.request).toBe(request);
+
+    const { cache } = makeCache();
+    const { kv } = makeKv([new Error("kv down")]);
+    const erroring = await applyShield(request, withKv(env, kv), makeContext([]), {
+      deps: { cache, kv },
+    });
+    expect(erroring.blockResponse).toBeNull();
+    expect(erroring.request).toBe(request);
+  });
+
+  describe("pin rewrite traversal (B1)", () => {
+    const traversalRules = [
+      { pkg: "chalk", from: ["*"], to: "5.0.0", domains: ["*"] },
+      { action: "block", pkg: "other", from: ["*"], domains: ["*"] },
+      { pkg: "lodash", from: ["*"], to: "4.17.21", domains: ["*"] },
+    ];
+
+    async function primed() {
+      const { cache } = makeCache();
+      const { kv } = makeKv([kvPayload(traversalRules, 9)]);
+      const shEnv = withKv(env, kv);
+      const deps: ShieldDeps = { cache, kv };
+      await refreshRules(shEnv, deps);
+      return { shEnv, deps };
+    }
+
+    for (const tail of [
+      "..%2F..%2Fother@1.0.0/x.js",
+      "..%2F..%2Flodash@1.0.0/x.js",
+      "%252e%252e/%252e%252e/other@1.0.0/x.js",
+      "%252E%252E/%252E%252E/other@1.0.0/x.js",
+      "%2e%2e%2fother@1.0.0/x.js",
+      "..%5C..%5Cother@1.0.0/x.js",
+      "a/..%2F..%2F..%2Fother@1.0.0/x.js",
+    ]) {
+      it(`never rewrites into another package: ${tail}`, async () => {
+        const { shEnv, deps } = await primed();
+        for (const [base, options] of [
+          ["https://unpkg.com/chalk@4.0.0/", {}],
+          ["https://esm.unpkg.com/*chalk@4.0.0/", { stripLeadingStar: true }],
+        ] as const) {
+          const result = await applyShield(
+            new Request(base + tail, { headers: { Referer: "https://example.com/" } }),
+            shEnv, makeContext([]), { deps, ...options }
+          );
+          // Blocked for the REQUESTED package@version, never rewritten.
+          expect(result.blockResponse?.status).toBe(403);
+          expect(await result.blockResponse!.text()).toContain("chalk@4.0.0");
+          expect(result.shielded).toBe(false);
+        }
+      });
+    }
+
+    it("keeps the original package and re-encodes ? and # in a rewritten tail", async () => {
+      const { shEnv, deps } = await primed();
+      const result = await applyShield(
+        new Request("https://unpkg.com/chalk@4.0.0/a%3Fb%23c%20d.js?module", {
+          headers: { Referer: "https://example.com/" },
+        }),
+        shEnv, makeContext([]), { deps }
+      );
+      expect(result.blockResponse).toBeNull();
+      expect(result.shielded).toBe(true);
+      expect(result.url.pathname).toBe("/chalk@5.0.0/a%3Fb%23c%20d.js");
+      expect(result.url.search).toBe("?module");
+      expect(result.url.hash).toBe("");
+    });
+
+    it("rewriteKeepsPackage rejects a URL that resolved into another package", () => {
+      expect(rewriteKeepsPackage(new URL("https://unpkg.com/chalk@5.0.0/x.js"), "chalk", "5.0.0")).toBe(true);
+      expect(rewriteKeepsPackage(new URL("https://unpkg.com/Chalk@5.0.0/x.js"), "chalk", "5.0.0")).toBe(true);
+      expect(rewriteKeepsPackage(new URL("https://unpkg.com/chalk@5.0.0/../../other@1.0.0/x.js"), "chalk", "5.0.0")).toBe(false);
+      expect(rewriteKeepsPackage(new URL("https://unpkg.com/chalk@5.0.1/x.js"), "chalk", "5.0.0")).toBe(false);
+      expect(rewriteKeepsPackage(new URL("https://unpkg.com/file/chalk@5.0.0/x.js"), "chalk", "5.0.0", "/file")).toBe(true);
+      expect(rewriteKeepsPackage(new URL("https://unpkg.com/*chalk@5.0.0/x.js"), "chalk", "5.0.0", "/*")).toBe(true);
+      expect(rewriteKeepsPackage(new URL("https://unpkg.com/other@5.0.0/x.js"), "chalk", "5.0.0", "/file")).toBe(false);
+    });
   });
 });
