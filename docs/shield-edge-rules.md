@@ -141,3 +141,29 @@ version that were cached **before** the takedown remain in
 disabled on a surface. No purge is part of this change; a real takedown
 should be accompanied by a cache purge (or a cache-generation bump) for
 the affected package so a later rollback cannot re-expose those bytes.
+
+## Known limitations / accepted risks
+
+These are deliberate current behaviour, not bugs. Review them before you
+rely on the feature.
+
+- **Manual UI pins default to all versions.** The data-platform manual
+  pin forms send `from_version: '*'`, so a pin created from the UI covers
+  every version of the package, including future ones, unless the
+  operator narrows it. This is intended for now. Check the `from` scope
+  of any manual pin before relying on it. To stop new all-versions rows
+  during an incident, see the order in Rollback.
+- **Expiry and removal reuse the same ruleset version.** When a rule
+  expires or is removed, the reconciler republishes the ruleset with the
+  same version `v`. Workers and the origin accept an equal-`v` payload,
+  and KV is eventually consistent, so a lagging replica can briefly
+  re-apply an expired or removed rule until every reader has the new
+  payload.
+- **Fly origin cold start fails open for concurrent requests.** Only the
+  first request after a process starts waits for the feed fetch. Requests
+  that arrive while that fetch is in flight do not wait, and are served
+  without enforcement for up to the fetch timeout (2s).
+- **No max stale age on the origin.** While the feed is unreachable the
+  origin keeps enforcing its last good rules indefinitely. See
+  [Files origin configuration](#files-origin-configuration) and the
+  files-origin note under [Rollback](#rollback).

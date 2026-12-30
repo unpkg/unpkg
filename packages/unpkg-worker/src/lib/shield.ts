@@ -429,8 +429,13 @@ async function acceptRulesPayload(data: unknown, deps: ShieldDeps): Promise<bool
 
 const PKG_VERSION_RE = /^\/((?:@[^/]+\/)?[^/@]+)@([^/]+)/;
 
-/** Exact semver version (no ranges, tags or wildcards). Mirrors edge_matching.py. */
-export const EXACT_VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+/**
+ * Exact semver version (no ranges, tags or wildcards). Prerelease is
+ * allowed; build metadata ("+build.1") is rejected because www/esm resolve
+ * it back to the base version and redirect, which would loop against a
+ * from="*" (or from=<base>) pin. Mirrors edge_matching.py.
+ */
+export const EXACT_VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/;
 
 const DOT_SEGMENTS = new Set([".", "..", "%2e", ".%2e", "%2e.", "%2e%2e"]);
 
