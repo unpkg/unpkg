@@ -22,15 +22,19 @@
  *    malformed legacy rule can never widen into a package-wide block).
  * 3. Domains: exact match or parent-domain suffix match
  *    (`app.example.com` matches `example.com`, but `evilexample.com`
- *    does not). `"*"` matches everything, as does an absent `domains`
- *    list (forward-compatible with compact future feed shapes).
+ *    does not). `"*"` matches everything. A missing, `null`, empty or
+ *    non-list `domains` covers NOTHING: global scope requires an explicit
+ *    `["*"]`, so a publisher regression or hand-edited KV value can never
+ *    widen a scoped rule into an internet-wide, hostless takedown.
  * 4. `Referer` is primary; the `Origin` header is the fallback. A GLOBAL
- *    block (domains ["*"] or absent) matches with neither header present
+ *    block (domains containing "*") matches with neither header present
  *    — a takedown must not be evadable by omitting Referer. Every other
  *    rule (domain-scoped pin/block, and global pin) still requires a
  *    usable host: neither header -> no match for those (fail-open).
  * 5. Actions: `pin` (default when absent) rewrites to `to`; `block`
- *    serves a static 403 stub. Unknown actions are IGNORED (fail-open),
+ *    serves a static 403 stub. A pin whose `to` is not an exact semver
+ *    version (e.g. "latest", "*", "^2") is ignored: a non-exact target
+ *    would redirect back into a `from: ["*"]` pin forever. Unknown actions are IGNORED (fail-open),
  *    so the feed can introduce new actions without breaking older
  *    workers. Unknown fields are likewise ignored.
  * 6. Precedence among rules covering the same package+version: a global
@@ -50,6 +54,15 @@
  *    spellings (`/pkg%401.0.0/`, `/pkg@1.0.%30/`, `/%40scope%2Fpkg@…`)
  *    cannot slip past the matcher. Undecodable pathnames fall back to
  *    the raw spelling, mirroring the handlers.
+ * 8. Pin rewrite safety: if the decoded path tail (after `/pkg@version`)
+ *    contains a dot segment (".", "..", "%2e", ".%2e", "%2e.", "%2e%2e",
+ *    case-insensitive; segments split on "/" and "\"), the pin does NOT
+ *    rewrite and the requested version is blocked instead — a rewrite
+ *    could otherwise resolve into a different package. Tail segments are
+ *    re-encoded (encodeURIComponent per "/" segment) when building the
+ *    rewrite location, so decoded `?`, `#`, `%`, `\` and spaces stay
+ *    inside the filename. Surfaces additionally re-parse the rewritten URL
+ *    and block unless it still names the same package at the pin target.
  *
  * Failure philosophy (stated in both repos):
  *     The edge degrades to plain unpkg; the API degrades to human review.
@@ -121,7 +134,14 @@ export type ShieldRulesMap = Map<string, ShieldRule[]>;
 
 export type ShieldDecision =
   | { type: "none" }
-  | { type: "rewrite"; location: string; rule: ShieldRule }
+  | {
+      type: "rewrite";
+      location: string;
+      rule: ShieldRule;
+      /** Requested package (lowercased) and version, for the block fallback. */
+      pkg: string;
+      version: string;
+    }
   | { type: "block"; rule: ShieldRule; pkg: string; version: string };
 
 const RULES_CACHE_KEY = new Request("https://shield-internal/rules");
@@ -239,18 +259,15 @@ export function buildRulesMap(rules: unknown): { map: ShieldRulesMap; hash: stri
     if (typeof entry["pkg"] !== "string") continue;
     const action = entry["action"] == null ? "pin" : entry["action"];
     if (action !== "pin" && action !== "block") continue; // unknown future action: ignore
-    if (action === "pin" && (typeof entry["to"] !== "string" || entry["to"] === "")) continue; // malformed pin: ignore
+    if (action === "pin" && (typeof entry["to"] !== "string" || !EXACT_VERSION_RE.test(entry["to"]))) continue; // malformed or non-exact pin target: ignore
     const pkg = entry["pkg"].toLowerCase();
     const from = Array.isArray(entry["from"]) ? entry["from"].filter((v): v is string => typeof v === "string") : [];
-    // Absent domains list means global (same as ["*"]). A present but
-    // non-list domains value is malformed and covers nothing, rather than
-    // silently widening a scoped rule to global.
-    const domains =
-      entry["domains"] == null
-        ? ["*"]
-        : Array.isArray(entry["domains"])
-          ? entry["domains"].filter((d): d is string => typeof d === "string").map((d) => d.toLowerCase())
-          : [];
+    // Missing, null or non-list domains cover nothing: global scope
+    // requires an explicit ["*"], so a malformed rule can never widen a
+    // scoped rule into a hostless, internet-wide one.
+    const domains = Array.isArray(entry["domains"])
+      ? entry["domains"].filter((d): d is string => typeof d === "string").map((d) => d.toLowerCase())
+      : [];
     const shieldRule: ShieldRule = {
       action,
       from: new Set(from),
@@ -412,6 +429,46 @@ async function acceptRulesPayload(data: unknown, deps: ShieldDeps): Promise<bool
 
 const PKG_VERSION_RE = /^\/((?:@[^/]+\/)?[^/@]+)@([^/]+)/;
 
+/** Exact semver version (no ranges, tags or wildcards). Mirrors edge_matching.py. */
+export const EXACT_VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+const DOT_SEGMENTS = new Set([".", "..", "%2e", ".%2e", "%2e.", "%2e%2e"]);
+
+/**
+ * True when a DECODED path tail contains a dot segment (contract rule 8).
+ * Splits on "\" too: WHATWG URL treats it as a separator for http(s).
+ */
+export function hasDotSegment(decodedTail: string): boolean {
+  return decodedTail.split(/[/\\]/).some((segment) => DOT_SEGMENTS.has(segment.toLowerCase()));
+}
+
+/** Re-encode a decoded path tail per "/" segment (contract rule 8). */
+export function encodePathTail(decodedTail: string): string {
+  return decodedTail.split("/").map((segment) => encodeURIComponent(segment)).join("/");
+}
+
+/**
+ * Belt-and-braces for a pin rewrite: parse the rewritten URL exactly as
+ * the serving code will, and require that it still names the requested
+ * package at the pin target. `stripPrefix` removes a surface prefix
+ * (`/file`, `/*`) before matching.
+ */
+export function rewriteKeepsPackage(
+  rewritten: URL,
+  pkg: string,
+  to: string,
+  stripPrefix = ""
+): boolean {
+  let pathname = rewritten.pathname;
+  if (stripPrefix) {
+    if (!pathname.startsWith(stripPrefix)) return false;
+    pathname = pathname.slice(stripPrefix.length);
+    if (!pathname.startsWith("/")) pathname = "/" + pathname;
+  }
+  const match = decodePathname(pathname).match(PKG_VERSION_RE);
+  return match != null && match[1].toLowerCase() === pkg && match[2] === to;
+}
+
 /**
  * Percent-decode a pathname the same way the request handlers do
  * (parsePackagePathname / parseEsmPackagePathname), so the matcher sees
@@ -431,7 +488,7 @@ export function isPackagePath(pathname: string): boolean {
   return PKG_VERSION_RE.test(decodePathname(pathname));
 }
 
-/** True when the rule is global: domains ["*"] (absent domains parse to ["*"]). */
+/** True when the rule is global: domains contains "*" (explicit only). */
 export function isGlobalRule(rule: ShieldRule): boolean {
   return rule.domains.has("*");
 }
@@ -499,7 +556,21 @@ export function evaluateShieldRequest(
   request: Request,
   rules: ShieldRulesMap
 ): ShieldDecision {
-  const pathname = decodePathname(url.pathname);
+  return evaluateShieldPath(decodePathname(url.pathname), url.search, request, rules);
+}
+
+/**
+ * Same as evaluateShieldRequest, for an ALREADY-DECODED pathname (decoded
+ * exactly once, as the serving handler decodes it). The files origin uses
+ * this so the matcher never decodes twice or URL-normalizes a decoded
+ * string (which would resolve decoded `..` segments the handler keeps).
+ */
+export function evaluateShieldPath(
+  pathname: string,
+  search: string,
+  request: Request,
+  rules: ShieldRulesMap
+): ShieldDecision {
   const match = pathname.match(PKG_VERSION_RE);
   if (!match) return { type: "none" };
 
@@ -558,14 +629,24 @@ export function evaluateShieldRequest(
     }
   }
 
+  // Contract rule 8: a decoded tail with a dot segment could resolve
+  // into another package once the location is parsed as a URL. Never
+  // rewrite it; block the requested version instead.
+  const tail = pathname.slice(match[0].length);
+  if (hasDotSegment(tail)) {
+    return { type: "block", rule, pkg: rawPackage.toLowerCase(), version };
+  }
+
   // match[0] is the `/pkg@version` prefix of the DECODED pathname; splice
-  // in the safe version. The rewritten location is the decoded spelling,
-  // which the handlers resolve identically.
+  // in the safe version. The tail is re-encoded per segment so decoded
+  // `?`/`#`/`%` cannot become query, fragment or structure.
   const prefix = match[0].slice(0, -version.length) + rule.to;
   return {
     type: "rewrite",
-    location: prefix + pathname.slice(match[0].length) + url.search,
+    location: prefix + encodePathTail(tail) + search,
     rule,
+    pkg: rawPackage.toLowerCase(),
+    version,
   };
 }
 
@@ -613,7 +694,14 @@ export async function applyShield(
     if (decision.type === "rewrite") {
       const location =
         matchPathname === url.pathname ? decision.location : "/*" + decision.location.slice(1);
-      const rewritten = new Request(new URL(location, url.origin), request) as typeof request;
+      const rewrittenUrl = new URL(location, url.origin);
+      // Belt-and-braces (contract rule 8): the URL parser must not have
+      // moved the request to another package or version.
+      const starred = matchPathname !== url.pathname;
+      if (!rewriteKeepsPackage(rewrittenUrl, decision.pkg, decision.rule.to!, starred ? "/*" : "")) {
+        return { ...unchanged, blockResponse: buildBlockResponse(decision.pkg, decision.version) };
+      }
+      const rewritten = new Request(rewrittenUrl, request) as typeof request;
       return { blockResponse: null, request: rewritten, url: new URL(rewritten.url), shielded: true };
     }
   } catch (error) {
